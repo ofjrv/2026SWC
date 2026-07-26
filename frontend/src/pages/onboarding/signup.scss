@@ -1,0 +1,120 @@
+.signup-page {
+  padding: 20px;
+  background-color: #4B3621;
+  min-height: 100%;
+  box-sizing: border-box;
+
+  /* 헤더 영역 */
+  .signup-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 45px;
+
+
+    .back-button {
+      background: none;
+      border: none;
+      cursor: pointer;
+      /* TODO: 뒤로가기 아이콘 크기/색상 설정 */
+      font-size: 20px;
+      color: #FFFDD0;
+    }
+
+    .header-title {
+      /* TODO: 헤더 폰트 크기/두께/색상 설정 */
+      font-size: 18px;
+      font-weight: bold;
+      margin: 0;
+      color: #FFFDD0;
+    }
+  }
+
+  /* 폼 전체 */
+  .signup-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    /* 각 입력 필드 */
+    .signup-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+
+      label {
+        /* TODO: 라벨 폰트 크기/색상 설정 */
+        font-size: 14px;
+        color: #FFFDD0;
+
+      }
+
+      input {
+        width: 100%;
+        height: 48px;
+        padding: 0 16px;
+        border-radius: 12px;
+        box-sizing: border-box;
+        /* TODO: 인풋 테두리/배경색/폰트 설정 */
+        border: 1px solid #4B3621;
+        background-color: #fff;
+        font-size: 14px;
+
+        &::placeholder {
+          /* TODO: 플레이스홀더 색상 설정 */
+          color: #4B3621 80%;
+        }
+
+        &:focus {
+          outline: none;
+          /* TODO: 포커스 시 테두리 색상 설정 */
+        }
+      }
+    }
+
+    /* 약관 동의 박스 */
+    .signup-agreement-box {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px;
+      border-radius: 16px;
+      margin-top: 8px;
+      /* TODO: 약관 영역 배경색/테두리 설정 */
+      background-color: #FFFFFF;
+      border: 1px solid #e0e0e0;
+
+      .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        /* TODO: 약관 텍스트 폰트 설정 */
+        font-size: 13px;
+        color: #4B3621;
+
+        input[type="checkbox"] {
+          /* TODO: 커스텀 체크박스 필요 시 커스텀 스타일링 적용 */
+          width: 18px;
+          height: 18px;
+          cursor: pointer;
+        }
+      }
+    }
+
+    /* 가입하기 버튼 */
+    .signup-button {
+      width: 100%;
+      height: 52px;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
+      margin-top: 12px;
+      /* TODO: 버튼 배경색/글자색/폰트 설정 */
+      background-color: #FFFDD0; // 이미지 스타일 임시 색상
+      color: #4B3621;
+      font-size: 16px;
+      font-weight: bold;
+    }
+  }
+}
