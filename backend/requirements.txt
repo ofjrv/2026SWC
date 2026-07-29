@@ -1,7 +1,28 @@
-asgiref==3.12.1
+# Core
 Django==6.0.7
-django-cors-headers==4.9.0
 djangorestframework==3.17.1
+djangorestframework-simplejwt==5.5.1
+django-cors-headers==4.9.0
 python-dotenv==1.2.2
+
+# Prediction engine (cold/warm-start blending)
+scikit-learn==1.9.0
+pandas==3.0.5
+joblib==1.5.3
+
+# Voice event analysis (STT + audio feature extraction)
+faster-whisper==1.2.1
+librosa==0.11.0
+soundfile==0.14.0
+
+# External integrations (weather API, Google Calendar OAuth)
+requests==2.34.2
+google-auth==2.56.2
+google-auth-oauthlib==1.4.0
+google-api-python-client==2.198.0
+
+# Transitive dependencies (pinned for reproducibility)
+asgiref==3.12.1
+PyJWT==2.13.0
 sqlparse==0.5.5
 tzdata==2026.3
