@@ -1,0 +1,37 @@
+// footer.scss
+.app-footer {
+  flex-shrink: 0; // 부모가 flex column일 때 항상 맨 아래 유지, 줄어들지 않음
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 64px;
+  padding: 0 20px;
+  box-sizing: border-box;
+  background-color: #FCF8F2; 
+
+  margin-left: -20px;
+  margin-right: -20px;
+
+  .footer-prev {
+    border: none;
+    font-size: 14px;
+    cursor: pointer;
+    border-radius: 8px;
+    font-weight: 600;
+    color: #5c4a3d;
+    font-size: 14px;
+    background-color: #fff;
+    padding: 10px 20px;
+  }
+
+  .footer-next {
+    background-color: #5c4a3d;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}

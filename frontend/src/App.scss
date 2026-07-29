@@ -12,9 +12,11 @@
   height: 852px;
   // TODO: 프레임 안쪽 배경색 (페이지 배경색은 각 page.scss에서 다시 지정 가능)
   background-color: #fff;
-  overflow-y: auto;        // 내용 많으면 프레임 안에서만 스크롤
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
   overflow-x: hidden;
-  position: relative;      // 안에서 fixed/absolute 쓸 때 기준점
   border-radius: 0;        // TODO: 모서리 둥글게 하고 싶으면 값 넣기 (ex. 24px)
   box-shadow: 0 0 20px rgba(0, 0, 0, 0.1); // TODO: 그림자 원하는 대로 조절/삭제
 

@@ -1,5 +1,7 @@
 import { useNavigate, Link } from "react-router-dom";
 import "./login.scss";
+import logo from "../../assets/img/mainIcon.png"
+
 
 function Login() {
   const navigate = useNavigate();
@@ -14,9 +16,7 @@ function Login() {
     <div className="login-page">
       {/* 로고 영역 */}
       <div className="login-logo">
-        {/* TODO: 로고 아이콘 이미지/svg 넣기 */}
-        <span className="login-logo-icon"></span>
-        {/* TODO: 서비스명 텍스트 (piuda) */}
+        <img src={logo} alt="피우다 로고" className="login-logo-icon" />
         <span className="login-logo-text">Piuda</span>
       </div>
 

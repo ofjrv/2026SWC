@@ -1,28 +1,43 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom"; // 추가
+import { useState, useRef, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import "./survey.scss";
+import Footer from "./footer";
 
-// 항목 데이터 (제목, 서브텍스트)
-// TODO: 실제 문구로 교체 / 서버에서 받아오는 구조라면 여기 대신 API 연동
+// 슬라이더로 남는 항목들 (schedule, sleep 제거함)
 const surveyItems = [
-  { id: "schedule", title: "일정이 너무 많을 때", subtitle: "하루 일정이 빽빽하면 지쳐요" },
   { id: "stranger", title: "낯선 사람과 만날 때", subtitle: "모르는 사람과 자리하면 피곤해요" },
   { id: "weather", title: "날씨가 흐릴 때", subtitle: "흐린 날이면 기분도 우중충해요" },
-  { id: "sleep", title: "수면이 부족할 때", subtitle: "잠을 못 자면 무기력해요" },
   { id: "sudden", title: "갑작스러운 일이 생겼을 때", subtitle: "예상 못한 일이 터지면 불안해요" },
 ];
 
-function Survey() {
-    const navigate = useNavigate(); // 추가
+// 수면시간 선택지 (필요하면 범위 조정하세요)
+const sleepHourOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const ITEM_HEIGHT = 40; // .sleep-wheel li의 height와 반드시 같아야 함
 
-  // 각 항목의 강도 값 (1~5), 초기값은 일단 3(중간)으로 설정
-  // TODO: 초기값을 몇으로 할지 팀 논의 후 결정
+function Survey() {
+  const navigate = useNavigate();
+
   const [values, setValues] = useState(
     surveyItems.reduce((acc, item) => {
       acc[item.id] = 3;
       return acc;
     }, {})
   );
+
+  // 평균 수면시간 상태 (기본값 7)
+  const [sleepHours, setSleepHours] = useState(7);
+  const [isSleepOpen, setIsSleepOpen] = useState(false);
+
+  const wheelRef = useRef(null);
+  const scrollTimeout = useRef(null);
+
+  // 피커를 열 때, 현재 선택된 값 위치로 스크롤 이동
+  useEffect(() => {
+    if (isSleepOpen && wheelRef.current) {
+      const idx = sleepHourOptions.indexOf(sleepHours);
+      wheelRef.current.scrollTop = idx * ITEM_HEIGHT;
+    }
+  }, [isSleepOpen]);
 
   const handleChange = (id, newValue) => {
     setValues((prev) => ({
@@ -31,27 +46,105 @@ function Survey() {
     }));
   };
 
+  // 스크롤할 때마다 가운데 온 값을 실시간으로 반영
+  const handleWheelScroll = () => {
+    if (!wheelRef.current) return;
+    const scrollTop = wheelRef.current.scrollTop;
+    const idx = Math.round(scrollTop / ITEM_HEIGHT);
+    const clamped = Math.min(Math.max(idx, 0), sleepHourOptions.length - 1);
+    setSleepHours(sleepHourOptions[clamped]);
+
+    // 스크롤이 멈추면 정확히 그 항목 중앙에 딱 맞춰줌 (스냅 보정)
+    clearTimeout(scrollTimeout.current);
+    scrollTimeout.current = setTimeout(() => {
+      if (wheelRef.current) {
+        wheelRef.current.scrollTo({ top: clamped * ITEM_HEIGHT, behavior: "smooth" });
+      }
+    }, 100);
+  };
+
   const handlePrev = () => {
     navigate("/login");
   };
 
   const handleNext = () => {
-     console.log(values);
-     navigate("/calendar"); 
+    console.log({ sleepHours, ...values });
+    navigate("/calendar");
   };
 
   return (
     <div className="survey-page">
-      {/* 상단 타이틀 영역 */}
       <div className="survey-header">
-        {/* TODO: 질문 문구 */}
         <h1>무엇이 당신을 지치게 하나요?</h1>
-        {/* TODO: 안내 문구 */}
         <p>해당하는 항목을 선택하고, 강도를 조절하세요.</p>
       </div>
 
-      {/* 항목 리스트 */}
       <div className="survey-list">
+        {/* 평균 수면시간 카드 */}
+        <div className="survey-card sleep-card">
+          <div className="survey-card-text">
+            <h2>평균 수면 시간</h2>
+            <p>평균 수면 시간을 입력해주세요</p>
+          </div>
+
+          <div className="sleep-input-row">
+            <div className="sleep-picker-wrapper">
+              <button
+                type="button"
+                className="sleep-value-box"
+                onClick={() => setIsSleepOpen((prev) => !prev)}
+              >
+                {sleepHours}
+              </button>
+
+              {isSleepOpen && (
+                <>
+                  {/* 바깥 클릭하면 닫히게 하는 투명 오버레이 */}
+                  <div className="sleep-overlay" onClick={() => setIsSleepOpen(false)} />
+
+                  <div className="sleep-picker">
+                    <div
+                      className="sleep-wheel"
+                      ref={wheelRef}
+                      onScroll={handleWheelScroll}
+                    >
+                      <div className="sleep-wheel-highlight" />
+                      <ul>
+                        {sleepHourOptions.map((hour) => (
+                          <li
+                            key={hour}
+                            className={hour === sleepHours ? "selected" : ""}
+                            onClick={() => {
+                              setSleepHours(hour);
+                              const idx = sleepHourOptions.indexOf(hour);
+                              wheelRef.current.scrollTo({
+                                top: idx * ITEM_HEIGHT,
+                                behavior: "smooth",
+                              });
+                            }}
+                          >
+                            {hour}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="sleep-confirm"
+                      onClick={() => setIsSleepOpen(false)}
+                    >
+                      확인
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+            <span className="sleep-unit">시간</span>
+          </div>
+        </div>
+
+        {/* 나머지 슬라이더 카드들 */}
         {surveyItems.map((item) => (
           <div className="survey-card" key={item.id}>
             <div className="survey-card-text">
@@ -61,7 +154,6 @@ function Survey() {
 
             <div className="survey-slider-row">
               <span className="survey-slider-label">약함</span>
-
               <input
                 type="range"
                 min="1"
@@ -71,27 +163,14 @@ function Survey() {
                 onChange={(e) => handleChange(item.id, e.target.value)}
                 className="survey-slider"
               />
-
               <span className="survey-slider-label">강함</span>
-
-              {/* 현재 값 숫자 표시 */}
               <span className="survey-slider-value">{values[item.id]}</span>
             </div>
           </div>
         ))}
       </div>
 
-      {/* 하단 이전/다음 버튼 */}
-      <div className="survey-footer">
-        <button type="button" className="survey-prev" onClick={handlePrev}>
-          {/* TODO: 아이콘(‹) 넣기 */}
-          이전
-        </button>
-        <button type="button" className="survey-next" onClick={handleNext}>
-          다음
-          {/* TODO: 아이콘(›) 넣기 */}
-        </button>
-      </div>
+      <Footer prevLabel="이전" nextLabel="다음" onPrev={handlePrev} onNext={handleNext} />
     </div>
   );
 }
