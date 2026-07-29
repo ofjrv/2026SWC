@@ -1,0 +1,286 @@
+.day-detail-page {
+  min-height: 100vh;
+  background: #fffdd0;
+  padding: 20px 20px 60px;
+  box-sizing: border-box;
+}
+
+.day-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+
+  .back-btn {
+    background: none;
+    border: none;
+    font-size: 22px;
+    color: #4b3621;
+    cursor: pointer;
+  }
+
+  h1 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #4b3621;
+    margin: 0;
+  }
+}
+
+.card {
+  background: #fcf8f2;
+  border-radius: 20px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 12px rgba(75, 54, 33, 0.06);
+
+  h2 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #4b3621;
+    margin: 0 0 14px;
+  }
+}
+
+.empty-state {
+  text-align: center;
+  padding: 20px 0;
+
+  p {
+    color: #8a7d5c;
+    font-size: 14px;
+    margin-bottom: 16px;
+  }
+}
+
+.primary-btn {
+  border: none;
+  border-radius: 12px;
+  background: #4b3621;
+  color: #fcf8f2;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 12px 20px;
+  cursor: pointer;
+
+  &:hover {
+    opacity: 0.9;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+/* 감정 예측 카드 */
+.emotion-prediction-card {
+  .mood-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .mood-swatch {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    box-sizing: border-box;
+    opacity: 0.35;
+    transition: opacity 0.15s ease;
+
+    &.selected {
+      opacity: 1;
+      border: 3px solid #4b3621;
+    }
+  }
+
+  .prediction-message {
+    font-size: 13px;
+    color: #8a7d5c;
+    line-height: 1.5;
+    margin: 0;
+  }
+}
+
+/* 실제 기분 체크인 카드 */
+.mood-checkin-card {
+  .field-label {
+    font-size: 13px;
+    color: #8a7d5c;
+    margin: 0 0 8px;
+  }
+
+  .mood-picker {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+
+  .mood-option {
+    flex: 1;
+    aspect-ratio: 1;
+    border: 3px solid transparent;
+    border-radius: 14px;
+    cursor: pointer;
+    position: relative;
+    opacity: 0.35;
+    transition: opacity 0.15s ease;
+
+    .mood-option-label {
+      position: absolute;
+      bottom: -20px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 11px;
+      color: #8a7d5c;
+    }
+
+    &.selected {
+      opacity: 1;
+      border-color: #4b3621;
+    }
+  }
+
+  .slider-row {
+    display: flex;
+    gap: 20px;
+    margin: 28px 0 20px;
+  }
+
+  .slider-field {
+    flex: 1;
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #8a7d5c;
+      margin-bottom: 8px;
+    }
+
+    .slider-value {
+      font-weight: 700;
+      color: #4b3621;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #4b3621;
+    }
+  }
+
+  .voice-note-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    background: rgba(75, 54, 33, 0.06);
+    border: none;
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 16px;
+    cursor: pointer;
+
+    &.recording {
+      background: rgba(75, 54, 33, 0.12);
+    }
+
+    .voice-icon {
+      color: #8a7d5c;
+      font-size: 16px;
+    }
+
+    .voice-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #4b3621;
+    }
+
+    .voice-subtitle {
+      font-size: 12px;
+      color: #8a7d5c;
+    }
+  }
+
+  .save-btn {
+    width: 100%;
+    border: none;
+    border-radius: 14px;
+    background: #4b3621;
+    color: #fcf8f2;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 16px;
+    cursor: pointer;
+
+    &:hover {
+      opacity: 0.9;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+}
+
+/* 일정 카드 */
+.schedule-card {
+  .empty-text {
+    color: #8a7d5c;
+    font-size: 14px;
+    margin: 0 0 14px;
+  }
+
+  .schedule-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 14px;
+
+    li {
+      font-size: 14px;
+      color: #4b3621;
+      padding: 10px 0;
+      border-bottom: 1px solid #ece5cf;
+
+      &:last-child {
+        border-bottom: none;
+      }
+    }
+  }
+
+  .add-schedule-btn {
+    background: none;
+    border: none;
+    color: #8a7d5c;
+    font-size: 14px;
+    cursor: pointer;
+    padding: 4px 0;
+  }
+
+  .add-schedule-row {
+    display: flex;
+    gap: 8px;
+
+    input {
+      flex: 1;
+      border: 1px solid #ece5cf;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      background: #4b3621;
+      color: #fcf8f2;
+      padding: 10px 16px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+  }
+}

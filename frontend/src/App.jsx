@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import Navbar from "./components/common/navbar";
 import Calendar from "./pages/calendar/calendar";
+import DayDetail from "./pages/dayDetail/dayDetail"; // 추가된 부분
 import Prediction from "./pages/prediction/prediction";
 import Profile from "./pages/profile/profile";
 import Login from "./pages/onboarding/login";
@@ -23,6 +24,7 @@ function Layout() {
         <Route path="/signup" element={<Signup />} /> {/* 추가된 부분 */}
         <Route path="/survey" element={<Survey />} />
         <Route path="/calendar" element={<Calendar />} />
+        <Route path="/day/:date" element={<DayDetail />} /> {/* 추가된 부분 */}
         <Route path="/prediction" element={<Prediction />} />
         <Route path="/profile" element={<Profile />} />
       </Routes>

@@ -1,0 +1,138 @@
+.calendar-page {
+  min-height: 100vh;
+  background: #fffdd0;
+  padding: 40px 20px 100px;
+  box-sizing: border-box;
+}
+
+.page-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #4b3621;
+  margin: 0 0 20px;
+  text-align: center;
+}
+
+.calendar-card {
+  background: #fcf8f2;
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: 0 4px 12px rgba(75, 54, 33, 0.08);
+}
+
+.calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 20px;
+
+  h2 {
+    font-size: 22px;
+    font-weight: 800;
+    color: #4b3621;
+    margin: 0;
+  }
+
+  .nav-arrow {
+    background: none;
+    border: none;
+    font-size: 22px;
+    color: #c9c0a0;
+    cursor: pointer;
+    line-height: 1;
+
+    &:hover {
+      color: #8a7d5c;
+    }
+  }
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 14px;
+  column-gap: 4px;
+}
+
+.weekday-label {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #8a7d5c;
+
+  &.sunday {
+    color: #d97b8e;
+  }
+  &.saturday {
+    color: #5c9bd9;
+  }
+}
+
+.day-cell {
+  aspect-ratio: 1;
+  border: none;
+  background: none;
+  border-radius: 14px;
+  font-size: 16px;
+  color: #4b3621;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+
+  &:hover:not(:disabled) {
+    transform: scale(1.04);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &.outside-month {
+    color: #c9c0a0;
+  }
+
+  &.is-future {
+    color: #c9c0a0;
+  }
+
+  &.is-today {
+    border: 2px solid #4b3621;
+    font-weight: 700;
+  }
+}
+
+.mood-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 28px 0;
+
+  .legend-label {
+    font-size: 13px;
+    color: #8a7d5c;
+    margin: 0 6px;
+  }
+
+  .legend-dot {
+    width: 26px;
+    height: 20px;
+    border-radius: 8px;
+  }
+}
+
+.record-button {
+  width: 100%;
+  padding: 18px;
+  border: none;
+  border-radius: 16px;
+  background: #4b3621;
+  color: #fcf8f2;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:hover {
+    opacity: 0.9;
+  }
+}

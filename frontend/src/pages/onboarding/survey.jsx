@@ -39,6 +39,14 @@ function Survey() {
     }
   }, [isSleepOpen]);
 
+  // 이미 설문을 완료한 사용자가 다시 접근하면 캘린더로 보냄
+  useEffect(() => {
+    // TODO(백엔드 연결 시): localStorage 대신 서버에서 받은 완료 여부로 판단
+    if (localStorage.getItem("surveyCompleted") === "true") {
+      navigate("/calendar", { replace: true });
+    }
+  }, []);
+
   const handleChange = (id, newValue) => {
     setValues((prev) => ({
       ...prev,
@@ -69,6 +77,11 @@ function Survey() {
 
   const handleNext = () => {
     console.log({ sleepHours, ...values });
+
+    // TODO(백엔드 연결 시): 아래 localStorage 대신
+    // POST /api/accounts/self-diagnosis/ 호출 결과로 대체
+    localStorage.setItem("surveyCompleted", "true");
+
     navigate("/calendar");
   };
 

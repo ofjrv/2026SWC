@@ -1,7 +1,6 @@
 import { useNavigate, Link } from "react-router-dom";
 import "./login.scss";
-import logo from "../../assets/img/mainIcon.png"
-
+import logo from "../../assets/img/mainIcon.png";
 
 function Login() {
   const navigate = useNavigate();
@@ -9,7 +8,15 @@ function Login() {
   const handleSubmit = (e) => {
     e.preventDefault(); // 폼 제출 시 페이지 리로드 방지
     // TODO: 로그인 API 호출 로직이 필요한 경우 여기에 작성
-    navigate("/survey"); // 서베이 페이지로 이동
+
+    // TODO(백엔드 연결 시): localStorage 대신 로그인 응답값(예: res.data.surveyCompleted)으로 판단
+    const surveyCompleted = localStorage.getItem("surveyCompleted") === "true";
+
+    if (surveyCompleted) {
+      navigate("/calendar");
+    } else {
+      navigate("/survey");
+    }
   };
 
   return (
@@ -22,12 +29,10 @@ function Login() {
 
       {/* 인사말 영역 */}
       <div className="login-greeting">
-        {/* TODO: 인사 문구 넣기 */}
         <h1>
           안녕하세요,<br />
           만나서 반가워요
         </h1>
-        {/* TODO: 서브 문구 넣기 */}
         <p className="login-subtext">로그인하여 나의 감정을 예측해보세요.</p>
       </div>
 

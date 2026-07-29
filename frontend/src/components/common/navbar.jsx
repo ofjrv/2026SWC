@@ -3,9 +3,9 @@ import "./navbar.scss";
 
 function Navbar() {
   const navItems = [
-    { path: "/calendar", label: "캘린더" },
-    { path: "/prediction", label: "예측" },
-    { path: "/profile", label: "프로필" },
+    { path: "/calendar", label: "캘린더", icon: "📅" },
+    { path: "/prediction", label: "예측", icon: "📈" },
+    { path: "/profile", label: "프로필", icon: "👤" },
   ];
 
   return (
@@ -19,7 +19,8 @@ function Navbar() {
                 isActive ? "nav-link active" : "nav-link"
               }
             >
-              {item.label}
+              <span className="nav-icon">{item.icon}</span>
+              <span className="nav-label">{item.label}</span>
             </NavLink>
           </li>
         ))}
