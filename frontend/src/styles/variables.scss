@@ -1,0 +1,15 @@
+// src/styles/variables.scss
+// 앱 전체에서 재사용할 공통 색상 변수
+// 색을 바꾸고 싶으면 이 파일의 값만 수정하면 됨
+
+:root {
+  --color-brown: #4b3621;      // 버튼, 진한 텍스트, 포인트 컬러
+  --color-cream: #fcf8f2;      // 카드 배경 (흰색 대체)
+  --color-yellow: #fffdd0;     // 페이지 기본 배경
+
+  --color-text-strong: var(--color-brown);
+  --color-text-muted: #8a7d5c;   // 보조 텍스트 (연한 갈색 계열)
+  --color-text-faint: #c9c0a0;   // 아주 연한 텍스트 (비활성 날짜 등)
+
+  --color-border: #ece5cf;       // 구분선
+}

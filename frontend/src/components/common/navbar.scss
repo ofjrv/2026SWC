@@ -1,0 +1,59 @@
+.navbar {
+  flex-shrink: 0; // App.scss가 flex column 구조라면 자동으로 맨 아래 고정됨
+  width: 100%;
+  box-sizing: border-box;
+  background-color: #fff;
+  border-top: 1px solid #f0f0f0;
+  position: absolute;
+  bottom: 0;
+
+
+}
+
+.navbar-list {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-around;
+  align-items: center;
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+
+  li {
+    flex: 1;
+  }
+
+  .nav-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-decoration: none;
+    padding: 6px 0;
+
+    .nav-icon {
+      font-size: 20px;
+      filter: grayscale(100%); // 비활성 상태는 흑백으로 살짝 죽인 느낌
+      opacity: 0.5;
+    }
+
+    .nav-label {
+      font-size: 12px;
+      font-weight: 400;
+      color: #999;
+    }
+
+    // 활성화된 탭
+    &.active {
+      .nav-icon {
+        filter: none; // 컬러 아이콘 그대로 보이게
+        opacity: 1;
+      }
+
+      .nav-label {
+        font-weight: 700;
+        color: #333;
+      }
+    }
+  }
+}

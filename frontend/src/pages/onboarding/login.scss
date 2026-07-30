@@ -1,0 +1,113 @@
+.login-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    padding: 40px 24px;
+    background-color: #4B3621;
+
+  // 로고 영역
+  .login-logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 40px;
+
+    .login-logo-icon {
+      width: 50px;
+      height: 50px;
+      object-fit: contain;
+    }
+
+    .login-logo-text {
+      font-size: 25px;
+      font-weight: 800;
+      color: #FFFDD0;
+    }
+  }
+
+  // 인사말 영역
+  .login-greeting {
+    margin-bottom: 32px;
+
+    h1 {
+      // TODO: 폰트 크기, 색상, line-height
+      font-size: 24px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #FFFFFF;
+    }
+
+    .login-subtext {
+      // TODO: 색상, 폰트 크기
+    font-size: 14px;
+    color: #FFFFFF;
+
+    }
+  }
+
+  // 입력 폼
+  .login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+
+    .login-field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+
+      label {
+        // TODO: 라벨 색상/크기
+        font-size: 13px;
+        color: #FFFDD0;
+
+      }
+
+      input {
+        // TODO: 배경색, 테두리, radius, padding, 폰트색
+        padding: 14px 16px;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+
+        &::placeholder {
+          // TODO: placeholder 색상
+          color: #999;
+        }
+      }
+    }
+
+    .login-button {
+      // TODO: 배경색, 글자색, radius
+      margin-top: 12px;
+      padding: 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      background-color: #FFFDD0;
+      color: #4B3621;
+    }
+  }
+
+  // 회원가입 링크
+  .login-signup-link {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 13px;
+    color: #FFFDD0;
+    font-weight: 200;
+
+
+    // TODO: 링크 색상
+    a {
+      text-decoration: none;
+
+      strong {
+        color: #FFFDD0;
+        font-weight: 400;
+      }
+    }
+  }
+}

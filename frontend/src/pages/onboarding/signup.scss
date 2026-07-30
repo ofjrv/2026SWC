@@ -1,0 +1,198 @@
+.signup-page {
+  padding: 20px;
+  background-color: #4B3621;
+  height: 100%;
+  overflow-y: auto; // 페이지 안에서 스크롤 가능하게
+  box-sizing: border-box;
+
+  /* 헤더 영역 */
+  .signup-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 45px;
+
+    .back-button {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 20px;
+      color: #FFFDD0;
+    }
+
+    .header-title {
+      font-size: 18px;
+      font-weight: bold;
+      margin: 0;
+      color: #FFFDD0;
+    }
+  }
+
+  /* 폼 전체 */
+  .signup-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    /* 각 입력 필드 */
+    .signup-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+
+      label {
+        font-size: 14px;
+        color: #FFFDD0;
+      }
+
+      input {
+        width: 100%;
+        height: 48px;
+        padding: 0 16px;
+        border-radius: 12px;
+        box-sizing: border-box;
+        border: 1px solid #4B3621;
+        background-color: #fff;
+        font-size: 14px;
+
+        &::placeholder {
+          color: #4B3621 80%;
+        }
+
+        &:focus {
+          outline: none;
+        }
+
+        &.input-error {
+          border: 1px solid #e57373;
+        }
+      }
+
+      // 에러 메시지 스타일
+      .field-error-message {
+        font-size: 12px;
+        line-height: 1.4;
+        color: #ffb3b3;
+        margin: 0;
+      }
+    }
+
+    /* 생년월일 드롭다운 3개 (년/월/일) */
+    .birth-select-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .birth-select-wrapper {
+      position: relative;
+      flex: 1;
+    }
+
+    .birth-value-box {
+      width: 100%;
+      height: 48px;
+      padding: 0 12px;
+      border-radius: 12px;
+      box-sizing: border-box;
+      border: 1px solid #4B3621;
+      background-color: #fff;
+      font-size: 14px;
+      color: #333;
+      cursor: pointer;
+      text-align: center;
+
+      &.input-error {
+        border: 1px solid #e57373;
+      }
+
+      &:disabled {
+        background-color: #eee;
+        color: #999;
+        cursor: not-allowed;
+      }
+    }
+
+    .birth-options-list {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      max-height: 180px;
+      overflow-y: auto;
+      background-color: #fff;
+      border: 1px solid #e0dcd0;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      list-style: none;
+      margin: 0;
+      padding: 4px 0;
+      z-index: 90;
+
+      li {
+        padding: 8px 0;
+        text-align: center;
+        font-size: 14px;
+        color: #333;
+        cursor: pointer;
+
+        &:hover {
+          background-color: #f7f5f0;
+        }
+
+        &.selected {
+          background-color: #5c4a3d;
+          color: #fff;
+          font-weight: 600;
+        }
+      }
+    }
+
+    /* 약관 동의 박스 */
+    .signup-agreement-box {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px;
+      border-radius: 16px;
+      margin-top: 8px;
+      background-color: #FFFFFF;
+      border: 1px solid #e0e0e0;
+
+      .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        font-size: 13px;
+        color: #4B3621;
+
+        input[type="checkbox"] {
+          width: 18px;
+          height: 18px;
+          cursor: pointer;
+        }
+      }
+    }
+
+    /* 가입하기 버튼 */
+    .signup-button {
+      width: 100%;
+      height: 52px;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
+      margin-top: 12px;
+      margin-bottom: 24px;
+      background-color: #FFFDD0;
+      color: #4B3621;
+      font-size: 16px;
+      font-weight: bold;
+
+      &:disabled {
+        background-color: #999;
+        color: #ddd;
+        cursor: not-allowed;
+      }
+    }
+  }
+}
