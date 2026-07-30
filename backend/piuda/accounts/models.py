@@ -24,6 +24,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     email = models.EmailField(unique=True)
     nickname = models.CharField(max_length=30)
 
+    birth_date = models.DateField(null=True, blank=True)  # 추가: 년/월/일을 합쳐 저장
+
     weight_schedule = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     weight_stranger = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     weight_weather = models.DecimalField(max_digits=5, decimal_places=2, default=0)
