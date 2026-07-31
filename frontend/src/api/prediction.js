@@ -1,101 +1,79 @@
-// src/api/prediction.js
-// 날씨/일정/수면 등을 종합해 감정을 예측하는 (임시) 규칙 기반 로직
-// 추후 실제 모델/서버 예측 API로 교체 예정
+// api/prediction.js
+//
+// 백엔드 실제 구조(predictions/views.py, presentation.py 확인 완료):
+//
+// GET /api/predictions/monthly/?year=&month=
+//   -> [ { date, final_score(0~100 숫자) }, ... ]
+//
+// GET /api/predictions/daily/?date=
+//   -> {
+//        date,
+//        mood_level: "매우 좋음"|"좋음"|"보통"|"안좋음"|"매우 안좋음" (문자열!),
+//        comment, action,
+//        reasons: { weather, sleep, schedule, day_of_week } 각각 { label, impact }
+//      }
+//
+// 화면(MOOD_COLORS)은 0=긍정 ~ 4=부정 순서의 인덱스(moodIndex)를 쓰므로 변환이 필요합니다.
 
-import { dateKey, readStore, writeStore } from "./mockData";
+import { apiFetch } from "./client";
 
-const PREDICTIONS_KEY = "moodapp_predictions";
-
-export const getPrediction = (date) => {
-  const store = readStore(PREDICTIONS_KEY);
-  return store[dateKey(date)] || null;
+// 백엔드 mood_level(문자열) -> 화면 moodIndex(0~4, 0=긍정)
+const MOOD_LABEL_TO_INDEX = {
+  "매우 좋음": 0,
+  "좋음": 1,
+  "보통": 2,
+  "안좋음": 3,
+  "매우 안좋음": 4,
 };
 
-export const getAllPredictions = () => readStore(PREDICTIONS_KEY);
+// 월간 조회는 final_score(0~100 숫자)만 주므로, 백엔드 score_to_mood_level과 동일한 기준으로 직접 변환
+function scoreToMoodIndex(score) {
+  const s = Number(score);
+  if (s < 20) return 4; // 매우 안좋음
+  if (s < 40) return 3; // 안좋음
+  if (s < 60) return 2; // 보통
+  if (s < 80) return 1; // 좋음
+  return 0; // 매우 좋음
+}
 
-const WEATHER_OPTIONS = [
-  { label: "맑음", impact: "낮음", weight: 0 },
-  { label: "흐림", impact: "보통", weight: 1 },
-  { label: "비", impact: "큼", weight: 2 },
-];
+// "6.5시간" -> "6.5" / "정보 없음" -> "정보 없음" (그대로 유지)
+function stripHourSuffix(label) {
+  if (!label) return label;
+  return label.endsWith("시간") ? label.slice(0, -1 * "시간".length) : label;
+}
 
-const generateReasonSet = (date) => {
-  const d = date instanceof Date ? date : new Date(date);
-  const day = d.getDay(); // 0 일요일 ~ 6 토요일
-  const isWeekend = day === 0 || day === 6;
-
-  // 날짜 기반 시드로 살짝 결정론적인 랜덤을 만들어 새로고침해도 값이 유지되게 함
-  const seed = d.getFullYear() * 372 + d.getMonth() * 31 + d.getDate();
-  const rand = (n) => (seed * 9301 + 49297 * n) % 233280 / 233280;
-
-  const weather = WEATHER_OPTIONS[Math.floor(rand(1) * WEATHER_OPTIONS.length)];
-  const sleepHours = Math.round((5 + rand(2) * 4) * 2) / 2; // 5.0 ~ 9.0, 0.5 단위
-  const scheduleLoad = rand(3) < 0.33 ? "여유" : rand(3) < 0.66 ? "보통" : "많음";
-
+function transformDaily(data) {
   return {
-    weather,
-    sleepHours,
-    scheduleLoad,
-    dayLabel: isWeekend ? "주말" : "평일",
+    date: data.date,
+    moodIndex: MOOD_LABEL_TO_INDEX[data.mood_level] ?? 2,
+    weather: data.reasons.weather.label,
+    weatherImpact: data.reasons.weather.impact,
+    scheduleLoad: data.reasons.schedule.label,
+    sleepHours: stripHourSuffix(data.reasons.sleep.label),
+    dayLabel: data.reasons.day_of_week.label,
+    message: data.comment,
+    suggestion: data.action,
   };
-};
+}
 
-const scoreToMoodIndex = (score) => {
-  // score 낮을수록 긍정(0), 높을수록 부정(4)
-  if (score <= 0.2) return 0;
-  if (score <= 0.45) return 1;
-  if (score <= 0.65) return 2;
-  if (score <= 0.85) return 3;
-  return 4;
-};
+// 캘린더 월간 뷰용: { [date]: { moodIndex } } 형태로 반환
+export async function getMonthlyPredictions(year, month) {
+  const data = await apiFetch(`/api/predictions/monthly/?year=${year}&month=${month}`);
+  const result = {};
+  data.forEach((entry) => {
+    result[entry.date] = { moodIndex: scoreToMoodIndex(entry.final_score) };
+  });
+  return result;
+}
 
-const buildMessage = ({ weather, sleepHours, scheduleLoad }) => {
-  const parts = [];
-  if (weather.label !== "맑음") {
-    parts.push(`${weather.label} 날씨 영향으로 기분이 다소 가라앉을 수 있어요.`);
-  }
-  if (sleepHours < 6.5) {
-    parts.push(`수면 시간이 ${sleepHours}시간으로 부족해 컨디션에 영향을 줄 수 있어요.`);
-  }
-  if (scheduleLoad === "많음") {
-    parts.push(`오늘은 일정이 많아 피로가 쌓이기 쉬워요.`);
-  }
-  if (parts.length === 0) {
-    parts.push(`특별한 부담 요인이 없어 평온한 하루가 예상돼요.`);
-  }
-  return parts.join(" ");
-};
+// 특정 날짜 예측 조회 (get_or_calculate_prediction이 없으면 계산까지 해줌)
+export async function getPrediction(date) {
+  const dateStr = date instanceof Date ? date.toISOString().slice(0, 10) : date;
+  const data = await apiFetch(`/api/predictions/daily/?date=${dateStr}`);
+  return transformDaily(data);
+}
 
-const buildSuggestion = (moodIndex) => {
-  if (moodIndex >= 3) return "따뜻한 차 한 잔 어때요?";
-  if (moodIndex === 2) return "짧은 산책으로 기분 전환해보는 건 어때요?";
-  return "오늘의 컨디션을 잘 유지해보세요!";
-};
-
-export const generatePrediction = (date) => {
-  const reasons = generateReasonSet(date);
-  const score =
-    (reasons.weather.weight / 2) * 0.4 +
-    (reasons.sleepHours < 7 ? (7 - reasons.sleepHours) / 3 : 0) * 0.35 +
-    (reasons.scheduleLoad === "많음" ? 1 : reasons.scheduleLoad === "보통" ? 0.4 : 0) * 0.25;
-
-  const moodIndex = scoreToMoodIndex(score);
-
-  const prediction = {
-    moodIndex,
-    weather: reasons.weather.label,
-    weatherImpact: reasons.weather.impact,
-    sleepHours: reasons.sleepHours,
-    scheduleLoad: reasons.scheduleLoad,
-    dayLabel: reasons.dayLabel,
-    message: buildMessage(reasons),
-    suggestion: buildSuggestion(moodIndex),
-    generatedAt: new Date().toISOString(),
-  };
-
-  const store = readStore(PREDICTIONS_KEY);
-  store[dateKey(date)] = prediction;
-  writeStore(PREDICTIONS_KEY, store);
-
-  return prediction;
-};
+// "예측 생성하기" 버튼: 서버가 daily GET 시점에 알아서 계산/저장하므로 동일 호출로 처리
+export async function generatePrediction(date) {
+  return getPrediction(date);
+}

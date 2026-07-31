@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import EmotionPredictionCard from "./components/EmotionPredictionCard";
 import MoodCheckinCard from "./components/MoodCheckinCard";
@@ -15,9 +15,33 @@ const DayDetail = () => {
   const { date: dateParam } = useParams();
   const date = useMemo(() => (dateParam ? new Date(dateParam) : new Date()), [dateParam]);
 
-  const [prediction] = useState(() => getPrediction(date));
-  const [checkin, setCheckin] = useState(() => getCheckin(date));
-  const [schedules, setSchedules] = useState(() => getSchedules(date));
+  const [prediction, setPrediction] = useState(undefined); // undefined: 로딩중, null: 없음
+  const [checkin, setCheckin] = useState(undefined);
+  const [schedules, setSchedules] = useState([]);
+
+  useEffect(() => {
+    let ignore = false;
+
+    getPrediction(date)
+      .then((result) => {
+        if (!ignore) setPrediction(result);
+      })
+      .catch(() => {
+        if (!ignore) setPrediction(null);
+      });
+
+    getCheckin(date).then((result) => {
+      if (!ignore) setCheckin(result);
+    });
+
+    // TODO: schedules.js도 아직 localStorage 기반 mock 함수라 여기서는 동기 호출로 남겨둠
+    // (일정 기능은 다음 연동 단계에서 처리 예정)
+    setSchedules(getSchedules(date));
+
+    return () => {
+      ignore = true;
+    };
+  }, [date]);
 
   const handleAddSchedule = (text) => {
     const updated = addSchedule(date, text);

@@ -10,17 +10,27 @@ const MoodCheckinCard = ({ date, initialCheckin, onSaved }) => {
   const [sleepHours, setSleepHours] = useState(initialCheckin?.sleepHours ?? 7);
   const [voiceNote, setVoiceNote] = useState(initialCheckin?.voiceNote ?? "");
   const [isRecording, setIsRecording] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const handleVoiceClick = () => {
-    // 실제 음성 녹음/STT 연동 전 임시 처리
     setIsRecording((prev) => !prev);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (moodIndex === null) return;
-    const result = saveCheckin(date, { moodIndex, energy, sleepHours, voiceNote });
-    onSaved && onSaved(result);
-    navigate("/calendar");
+    setSaving(true);
+    try {
+      // 참고: 서버는 현재 mood_level만 저장 가능해서 energy/sleepHours/voiceNote는
+      // 아직 전송하지 않습니다 (백엔드 필드 추가되면 saveCheckin 쪽만 수정하면 됩니다).
+      const result = await saveCheckin(date, { moodIndex, energy, sleepHours, voiceNote });
+      onSaved && onSaved(result);
+      navigate("/calendar");
+    } catch (error) {
+      console.error("체크인 저장 실패:", error);
+      alert("체크인 저장에 실패했어요. 다시 시도해주세요.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -81,8 +91,8 @@ const MoodCheckinCard = ({ date, initialCheckin, onSaved }) => {
         </div>
       </button>
 
-      <button className="save-btn" onClick={handleSave} disabled={moodIndex === null}>
-        체크인 저장
+      <button className="save-btn" onClick={handleSave} disabled={moodIndex === null || saving}>
+        {saving ? "저장 중..." : "체크인 저장"}
       </button>
     </section>
   );

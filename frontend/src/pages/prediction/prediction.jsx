@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { MOOD_COLORS } from "../../api/mockData";
 import { getPrediction, generatePrediction } from "../../api/prediction";
 import "./prediction.scss";
@@ -7,16 +7,33 @@ const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 const Prediction = () => {
   const today = new Date();
-  const [prediction, setPrediction] = useState(() => getPrediction(today));
+  const [prediction, setPrediction] = useState(undefined); // undefined: 로딩중, null: 없음
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let ignore = false;
+    getPrediction(today)
+      .then((result) => {
+        if (!ignore) setPrediction(result);
+      })
+      .catch(() => {
+        if (!ignore) setPrediction(null);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const handleGenerate = async () => {
     setLoading(true);
-    // 실제로는 서버 예측 API 호출로 대체될 부분
-    await new Promise((r) => setTimeout(r, 400));
-    const result = generatePrediction(today);
-    setPrediction(result);
-    setLoading(false);
+    try {
+      const result = await generatePrediction(today);
+      setPrediction(result);
+    } catch (error) {
+      console.error("예측 생성 실패:", error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -33,7 +50,9 @@ const Prediction = () => {
         <section className="card prediction-card">
           <h2>오늘의 감정 예측</h2>
 
-          {!prediction && (
+          {prediction === undefined && <p className="loading-text">불러오는 중...</p>}
+
+          {prediction === null && (
             <div className="empty-state">
               <p>이 날짜의 예측이 아직 없어요</p>
               <button className="generate-btn" onClick={handleGenerate} disabled={loading}>

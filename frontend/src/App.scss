@@ -19,6 +19,7 @@
   overflow-x: hidden;
   border-radius: 0;        // TODO: 모서리 둥글게 하고 싶으면 값 넣기 (ex. 24px)
   box-shadow: 0 0 20px rgba(0, 0, 0, 0.1); // TODO: 그림자 원하는 대로 조절/삭제
+  
 
   // 화면이 393px보다 작아지면 (모바일 실기기) 꽉 차게
   @media (max-width: 393px) {

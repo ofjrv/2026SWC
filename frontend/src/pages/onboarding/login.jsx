@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import "./login.scss";
 import logo from "../../assets/img/mainIcon.png";
@@ -5,17 +6,42 @@ import logo from "../../assets/img/mainIcon.png";
 function Login() {
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
-    e.preventDefault(); // 폼 제출 시 페이지 리로드 방지
-    // TODO: 로그인 API 호출 로직이 필요한 경우 여기에 작성
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
-    // TODO(백엔드 연결 시): localStorage 대신 로그인 응답값(예: res.data.surveyCompleted)으로 판단
-    const surveyCompleted = localStorage.getItem("surveyCompleted") === "true";
+  const handleSubmit = async (e) => {
+    e.preventDefault();
 
-    if (surveyCompleted) {
-      navigate("/calendar");
-    } else {
-      navigate("/survey");
+    try {
+      const response = await fetch("http://localhost:8000/api/accounts/login/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      if (!response.ok) {
+        alert("이메일 또는 비밀번호가 올바르지 않아요.");
+        return;
+      }
+
+      const data = await response.json();
+
+      localStorage.setItem("accessToken", data.access);
+      localStorage.setItem("refreshToken", data.refresh);
+
+      const profileRes = await fetch("http://localhost:8000/api/accounts/profile/", {
+        headers: { Authorization: `Bearer ${data.access}` },
+      });
+      const profile = await profileRes.json();
+
+      if (profile.self_diagnosis_completed) {
+        navigate("/calendar");
+      } else {
+        navigate("/survey");
+      }
+    } catch (error) {
+      console.error("로그인 실패:", error);
+      alert("서버에 연결할 수 없어요. 백엔드 서버가 켜져 있는지 확인해주세요.");
     }
   };
 
@@ -45,7 +71,8 @@ function Login() {
             id="email"
             type="email"
             placeholder="이메일을 입력하세요"
-            // TODO: value, onChange 연결
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
           />
         </div>
 
@@ -56,7 +83,8 @@ function Login() {
             id="password"
             type="password"
             placeholder="8자 이상 입력하세요"
-            // TODO: value, onChange 연결
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
           />
         </div>
 
