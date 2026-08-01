@@ -39,27 +39,38 @@ class CheckinListCreateViewTests(APITestCase):
         self.client.credentials(**auth_headers_for(self.user))
         self.url = reverse("checkin-list-create")
 
+    def _payload(self, **overrides):
+        base = {"mood_level": 4, "energy_level": 3, "sleep_hours": "7.5"}
+        base.update(overrides)
+        return base
+
     def test_post_creates_checkin_for_today_with_converted_score(self):
-        response = self.client.post(self.url, {"mood_level": 4})
+        response = self.client.post(self.url, self._payload(mood_level=4))
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["mood_level"], 4)
         self.assertEqual(response.data["mood_score"], "75.00")
         self.assertEqual(response.data["date"], str(timezone.localdate()))
 
+    def test_post_requires_sleep_hours(self):
+        response = self.client.post(self.url, {"mood_level": 4, "energy_level": 3})
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("sleep_hours", response.data["error"]["fields"])
+
     def test_post_duplicate_same_day_rejected(self):
-        first = self.client.post(self.url, {"mood_level": 3})
+        first = self.client.post(self.url, self._payload(mood_level=3))
         self.assertEqual(first.status_code, status.HTTP_201_CREATED)
 
-        second = self.client.post(self.url, {"mood_level": 5})
+        second = self.client.post(self.url, self._payload(mood_level=5))
 
         self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(CheckIn.objects.count(), 1)
         self.assertEqual(CheckIn.objects.first().mood_level, 3)
 
     def test_post_rejects_out_of_range_mood_level(self):
-        too_low = self.client.post(self.url, {"mood_level": 0})
-        too_high = self.client.post(self.url, {"mood_level": 6})
+        too_low = self.client.post(self.url, self._payload(mood_level=0))
+        too_high = self.client.post(self.url, self._payload(mood_level=6))
 
         self.assertEqual(too_low.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(too_high.status_code, status.HTTP_400_BAD_REQUEST)
@@ -71,10 +82,20 @@ class CheckinListCreateViewTests(APITestCase):
 
     def test_list_returns_only_own_checkins_within_range(self):
         CheckIn.objects.create(
-            user=self.user, date="2026-07-10", mood_level=4, mood_score=Decimal("75.00")
+            user=self.user,
+            date="2026-07-10",
+            mood_level=4,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
+            mood_score=Decimal("75.00"),
         )
         CheckIn.objects.create(
-            user=self.other_user, date="2026-07-10", mood_level=1, mood_score=Decimal("0.00")
+            user=self.other_user,
+            date="2026-07-10",
+            mood_level=1,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
+            mood_score=Decimal("0.00"),
         )
 
         response = self.client.get(
@@ -106,7 +127,12 @@ class CheckinDetailViewTests(APITestCase):
             email="other-detail@piuda.com", password="sturdy-passw0rd", nickname="타인2"
         )
         self.checkin = CheckIn.objects.create(
-            user=self.user, date="2026-07-15", mood_level=3, mood_score=Decimal("50.00")
+            user=self.user,
+            date="2026-07-15",
+            mood_level=3,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
+            mood_score=Decimal("50.00"),
         )
         self.client.credentials(**auth_headers_for(self.user))
         self.url = reverse("checkin-detail", args=["2026-07-15"])
@@ -130,7 +156,12 @@ class CheckinDetailViewTests(APITestCase):
 
     def test_get_detail_of_other_users_checkin_not_found(self):
         CheckIn.objects.create(
-            user=self.other_user, date="2026-07-20", mood_level=5, mood_score=Decimal("100.00")
+            user=self.other_user,
+            date="2026-07-20",
+            mood_level=5,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
+            mood_score=Decimal("100.00"),
         )
 
         response = self.client.get(reverse("checkin-detail", args=["2026-07-20"]))
@@ -138,7 +169,9 @@ class CheckinDetailViewTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_patch_updates_mood_level_and_recalculates_score(self):
-        response = self.client.patch(self.url, {"mood_level": 5})
+        response = self.client.patch(
+            self.url, {"mood_level": 5, "energy_level": 3, "sleep_hours": "7.5"}
+        )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["mood_level"], 5)
@@ -170,7 +203,9 @@ class CheckinCreatedSignalTests(APITestCase):
 
         checkin_created.connect(handler)
         try:
-            response = self.client.post(self.url, {"mood_level": 4})
+            response = self.client.post(
+                self.url, {"mood_level": 4, "energy_level": 3, "sleep_hours": "7.5"}
+            )
         finally:
             checkin_created.disconnect(handler)
 
@@ -180,7 +215,12 @@ class CheckinCreatedSignalTests(APITestCase):
 
     def test_updating_checkin_does_not_fire_signal(self):
         CheckIn.objects.create(
-            user=self.user, date="2026-07-18", mood_level=2, mood_score=Decimal("25.00")
+            user=self.user,
+            date="2026-07-18",
+            mood_level=2,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
+            mood_score=Decimal("25.00"),
         )
         received = []
 
@@ -190,7 +230,8 @@ class CheckinCreatedSignalTests(APITestCase):
         checkin_created.connect(handler)
         try:
             response = self.client.patch(
-                reverse("checkin-detail", args=["2026-07-18"]), {"mood_level": 4}
+                reverse("checkin-detail", args=["2026-07-18"]),
+                {"mood_level": 4, "energy_level": 3, "sleep_hours": "7.5"},
             )
         finally:
             checkin_created.disconnect(handler)

@@ -87,6 +87,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "email",
             "nickname",
             "birth_date",
+            "date_joined",
             "weight_schedule",
             "weight_stranger",
             "weight_weather",

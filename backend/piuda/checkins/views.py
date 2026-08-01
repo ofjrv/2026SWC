@@ -33,6 +33,8 @@ class CheckinListCreateView(APIView):
                 user=request.user,
                 date=timezone.localdate(),
                 mood_level=serializer.validated_data["mood_level"],
+                energy_level=serializer.validated_data["energy_level"],
+                sleep_hours=serializer.validated_data["sleep_hours"],
             )
         except CheckinAlreadyExistsError as exc:
             raise ValidationError(str(exc))
@@ -58,5 +60,10 @@ class CheckinDetailView(APIView):
         serializer = CheckinWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        updated = update_checkin(checkin, serializer.validated_data["mood_level"])
+        updated = update_checkin(
+            checkin,
+            mood_level=serializer.validated_data["mood_level"],
+            energy_level=serializer.validated_data["energy_level"],
+            sleep_hours=serializer.validated_data["sleep_hours"],
+        )
         return Response(CheckinSerializer(updated).data)

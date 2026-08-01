@@ -12,6 +12,8 @@ class CheckinSerializer(serializers.ModelSerializer):
 
 class CheckinWriteSerializer(serializers.Serializer):
     mood_level = serializers.IntegerField(min_value=1, max_value=5)
+    energy_level = serializers.IntegerField(min_value=1, max_value=5)
+    sleep_hours = serializers.DecimalField(max_digits=3, decimal_places=1, min_value=0, max_value=24)
 
 
 class DateRangeQuerySerializer(serializers.Serializer):
