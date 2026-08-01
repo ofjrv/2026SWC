@@ -111,6 +111,15 @@ def get_or_calculate_prediction(user, target_date) -> DailyPrediction:
     return _calculate_and_store(user, target_date)
 
 
-def recalculate_for_dates(user, dates) -> list[DailyPrediction]:
-    # voice_events 저장 직후 D, D+1 재계산 등 "재계산" 연결점 - 캐시 여부와 무관하게 항상 새로 계산
-    return [_calculate_and_store(user, target_date) for target_date in dates]
+def recalculate_for_dates(user, primary_date, secondary_dates=()) -> list[DailyPrediction]:
+    """voice_events 저장 직후 D(primary_date)/D+1(secondary_dates) 재계산 연결점.
+
+    primary_date(D)는 "예측하기" 버튼으로 이미 생성됐다고 간주하는 날짜라 기존처럼 없어도 생성한다.
+    secondary_dates(D+1 등)는 감쇠 영향만 받는 날짜라, "예측은 버튼을 눌러야만 생성된다"는 원칙에 따라
+    이미 저장된 예측이 있을 때만 갱신하고 없으면 새로 만들지 않고 건너뛴다.
+    """
+    results = [_calculate_and_store(user, primary_date)]
+    for target_date in secondary_dates:
+        if DailyPrediction.objects.filter(user=user, date=target_date).exists():
+            results.append(_calculate_and_store(user, target_date))
+    return results

@@ -35,7 +35,7 @@ class CheckinCreatedReceiverWiringTests(TestCase):
         self.assertIn(handle_new_checkin, sync_receivers)
 
     def test_receiver_accepts_signal_payload_without_error(self):
-        checkin = CheckIn(mood_level=3)
+        checkin = CheckIn(mood_level=3, energy_level=3, sleep_hours=Decimal("7.5"))
 
         handle_new_checkin(sender=CheckIn, checkin=checkin)
 
@@ -59,6 +59,8 @@ class SharedRetrainFunctionTests(TestCase):
             user=user,
             date=timezone.localdate(),
             mood_level=3,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
             mood_score=convert_mood_level_to_score(3),
         )
 
@@ -101,7 +103,12 @@ class RetrainUserModelTests(TestCase):
         for i in range(3):
             d = timezone.localdate() - timedelta(days=i)
             CheckIn.objects.create(
-                user=self.user, date=d, mood_level=3, mood_score=convert_mood_level_to_score(3)
+                user=self.user,
+                date=d,
+                mood_level=3,
+                energy_level=3,
+                sleep_hours=Decimal("7.5"),
+                mood_score=convert_mood_level_to_score(3),
             )
 
         state = retrain_user_model(self.user)
@@ -161,12 +168,16 @@ class NightlyRetrainSelectionTests(TestCase):
             user=user_with_checkin,
             date=timezone.localdate(),
             mood_level=4,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
             mood_score=convert_mood_level_to_score(4),
         )
         CheckIn.objects.create(
             user=user_without_checkin,
             date=timezone.localdate() - timedelta(days=1),
             mood_level=4,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
             mood_score=convert_mood_level_to_score(4),
         )
 
@@ -186,6 +197,8 @@ class NightlyRetrainSelectionTests(TestCase):
             user=user_with_checkin,
             date=timezone.localdate(),
             mood_level=5,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
             mood_score=convert_mood_level_to_score(5),
         )
 
@@ -233,6 +246,8 @@ class ModelStatusAndRetrainViewTests(APITestCase):
                 user=self.user,
                 date=timezone.localdate() - timedelta(days=i),
                 mood_level=4,
+                energy_level=3,
+                sleep_hours=Decimal("7.5"),
                 mood_score=convert_mood_level_to_score(4),
             )
 
