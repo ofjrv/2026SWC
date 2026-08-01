@@ -15,7 +15,7 @@ const DayDetail = () => {
   const { date: dateParam } = useParams();
   const date = useMemo(() => (dateParam ? new Date(dateParam) : new Date()), [dateParam]);
 
-  const [prediction, setPrediction] = useState(undefined); // undefined: 로딩중, null: 없음
+  const [prediction, setPrediction] = useState(undefined);
   const [checkin, setCheckin] = useState(undefined);
   const [schedules, setSchedules] = useState([]);
 
@@ -34,18 +34,27 @@ const DayDetail = () => {
       if (!ignore) setCheckin(result);
     });
 
-    // TODO: schedules.js도 아직 localStorage 기반 mock 함수라 여기서는 동기 호출로 남겨둠
-    // (일정 기능은 다음 연동 단계에서 처리 예정)
-    setSchedules(getSchedules(date));
+    getSchedules(date)
+      .then((result) => {
+        if (!ignore) setSchedules(result);
+      })
+      .catch((error) => {
+        console.error("일정 조회 실패:", error);
+      });
 
     return () => {
       ignore = true;
     };
   }, [date]);
 
-  const handleAddSchedule = (text) => {
-    const updated = addSchedule(date, text);
-    setSchedules(updated);
+  const handleAddSchedule = async (text) => {
+    try {
+      const updated = await addSchedule(date, text);
+      setSchedules(updated);
+    } catch (error) {
+      console.error("일정 추가 실패:", error);
+      alert("일정 추가에 실패했어요. 다시 시도해주세요.");
+    }
   };
 
   return (

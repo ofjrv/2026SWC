@@ -1,19 +1,42 @@
-// src/api/schedules.js
-// 날짜별 일정 조회/추가
+// api/schedules.js
+//
+// 백엔드 구조(schedules/models.py, serializers.py 확인 완료):
+//
+// GET    /api/schedules/?start_date=&end_date=  -> 목록 조회
+// POST   /api/schedules/                          -> 생성 (title, start_at, end_at 필수)
+// GET    /api/schedules/{id}/                     -> 상세 조회
+// PATCH  /api/schedules/{id}/                     -> 수정
+// DELETE /api/schedules/{id}/                     -> 삭제
+//
+// 참고: start_at/end_at은 날짜+시간(datetime) 필드입니다.
+// 지금 화면(ScheduleCard)엔 시간 입력 UI가 없어서, 일단 "종일"(00:00~23:59)로 고정해서 보냅니다.
+// 나중에 시작/종료 시간을 직접 입력받고 싶으면 addSchedule 호출부에서 시간 값을 받아 여기 넘기면 됩니다.
 
-import { dateKey, readStore, writeStore } from "./mockData";
+import { apiFetch } from "./client";
 
-const SCHEDULES_KEY = "moodapp_schedules";
+function toDateStr(date) {
+  return date instanceof Date ? date.toISOString().slice(0, 10) : date;
+}
 
-export const getSchedules = (date) => {
-  const store = readStore(SCHEDULES_KEY);
-  return store[dateKey(date)] || [];
-};
+// 특정 날짜의 일정 목록을 제목(문자열) 배열로 반환 (기존 ScheduleCard UI와 호환)
+export async function getSchedules(date) {
+  const dateStr = toDateStr(date);
+  const data = await apiFetch(`/api/schedules/?start_date=${dateStr}&end_date=${dateStr}`);
+  return data.map((item) => item.title);
+}
 
-export const addSchedule = (date, text) => {
-  const store = readStore(SCHEDULES_KEY);
-  const key = dateKey(date);
-  store[key] = [...(store[key] || []), text];
-  writeStore(SCHEDULES_KEY, store);
-  return store[key];
-};
+// 특정 날짜에 종일 일정 추가. 추가 후 그 날짜의 전체 목록(제목 배열)을 다시 반환
+export async function addSchedule(date, text) {
+  const dateStr = toDateStr(date);
+
+  await apiFetch(`/api/schedules/`, {
+    method: "POST",
+    body: JSON.stringify({
+      title: text,
+      start_at: `${dateStr}T00:00:00`,
+      end_at: `${dateStr}T23:59:59`,
+    }),
+  });
+
+  return getSchedules(date);
+}
