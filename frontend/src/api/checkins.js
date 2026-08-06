@@ -1,18 +1,13 @@
 // api/checkins.js
 //
-// 백엔드 구조(checkins/views.py, serializers.py, models.py 확인 완료):
-//
 // GET    /api/checkins/?start_date=&end_date=   -> 목록 조회
-// POST   /api/checkins/                          -> 생성 (날짜는 서버가 "오늘"로 자동 지정, mood_level만 받음)
-// GET    /api/checkins/{date}/                    -> 단건 조회 (없으면 404)
-// PATCH  /api/checkins/{date}/                     -> 수정 (mood_level만)
+// POST   /api/checkins/                          -> 생성 (오늘 날짜로 자동 지정)
+//          body: { mood_level, energy_level, sleep_hours }
+// GET    /api/checkins/{date}/                    -> 단건 조회
+// PATCH  /api/checkins/{date}/                     -> 수정
 //
-// 주의: CheckinWriteSerializer는 mood_level 하나만 받습니다.
-// 화면의 energy/sleepHours/voiceNote는 아직 저장할 서버 필드가 없어서 전송하지 않습니다.
-//
-// mood_level(1~5) 방향은 코드상 명시되어 있지 않아 "5=매우 좋음, 1=매우 안좋음"으로 가정했습니다.
+// mood_level: 5=매우 좋음, 1=매우 안좋음 (백엔드 확정)
 // 화면 moodIndex는 0=긍정~4=부정이므로 변환식: mood_level = 5 - moodIndex
-// (만약 반대로 확인되면 아래 두 변환 함수의 부호만 바꾸면 됩니다.)
 
 import { apiFetch } from "./client";
 
@@ -33,6 +28,8 @@ export async function getCheckin(date) {
     const data = await apiFetch(`/api/checkins/${toDateStr(date)}/`);
     return {
       moodIndex: moodLevelToIndex(data.mood_level),
+      energy: data.energy_level,
+      sleepHours: Number(data.sleep_hours),
     };
   } catch (error) {
     return null;
@@ -51,7 +48,11 @@ export async function getCheckinsInRange(startDate, endDate) {
 }
 
 export async function saveCheckin(date, data) {
-  const body = JSON.stringify({ mood_level: moodIndexToLevel(data.moodIndex) });
+  const body = JSON.stringify({
+    mood_level: moodIndexToLevel(data.moodIndex),
+    energy_level: data.energy,
+    sleep_hours: data.sleepHours,
+  });
 
   try {
     const result = await apiFetch(`/api/checkins/`, { method: "POST", body });

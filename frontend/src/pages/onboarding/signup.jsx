@@ -129,7 +129,7 @@ function Signup() {
     }
 
     try {
-      const response = await fetch("http://localhost:8000/api/accounts/signup/", {
+      const signupResponse = await fetch("http://localhost:8000/api/accounts/signup/", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -137,19 +137,39 @@ function Signup() {
         body: JSON.stringify({
           email: formData.email,
           password: formData.password,
-          nickname: formData.name, // 프론트의 name -> 서버가 원하는 nickname으로 변환
+          nickname: formData.name, 
+          birth_year : birthYear,
+          birth_month : birthMonth,
+          birth_day : birthDay,
         }),
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
+      if (!signupResponse.ok) {
+        const errorData = await signupResponse.json();
         console.error("회원가입 실패:", errorData);
         alert("회원가입에 실패했어요. 입력값을 다시 확인해주세요.");
         return;
       }
 
-      const data = await response.json();
-      console.log("회원가입 성공:", data);
+      const loginResponse = await fetch("http://localhost:8000/api/accounts/login/",{
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+          email:formData.email,
+          password:formData.password,
+        }),
+      }); 
+
+      if(!loginResponse.ok){
+        alert("가입은 완료됐지만 자동 로그인에 실패했어요. 로그인 화면에서 다시 로그인해주세요.");
+        navigate("/login");
+        return;
+      }
+    
+
+      const loginData = await loginResponse.json();
+      localStorage.setItem("accessToken",loginData.access);
+      localStorage.setItem("refreshToken",loginData.refresh);
 
       // TODO: 백엔드에 birthdate 저장 필드가 생기면 여기서 같이 전송하도록 수정
       navigate("/survey");

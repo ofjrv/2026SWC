@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MOOD_COLORS } from "../../../api/mockData";
 import { saveCheckin } from "../../../api/checkins";
+import VoiceRecorder from "./VoiceRecorder";
 
 const MoodCheckinCard = ({ date, initialCheckin, onSaved }) => {
   const navigate = useNavigate();
@@ -9,20 +10,18 @@ const MoodCheckinCard = ({ date, initialCheckin, onSaved }) => {
   const [energy, setEnergy] = useState(initialCheckin?.energy ?? 3);
   const [sleepHours, setSleepHours] = useState(initialCheckin?.sleepHours ?? 7);
   const [voiceNote, setVoiceNote] = useState(initialCheckin?.voiceNote ?? "");
-  const [isRecording, setIsRecording] = useState(false);
+  const [isRecorderOpen, setIsRecorderOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const handleVoiceClick = () => {
-    setIsRecording((prev) => !prev);
+  const handleVoiceUploaded = (result) => {
+    setVoiceNote(result.transcript || "음성 기록이 저장됐어요");
   };
 
   const handleSave = async () => {
     if (moodIndex === null) return;
     setSaving(true);
     try {
-      // 참고: 서버는 현재 mood_level만 저장 가능해서 energy/sleepHours/voiceNote는
-      // 아직 전송하지 않습니다 (백엔드 필드 추가되면 saveCheckin 쪽만 수정하면 됩니다).
-      const result = await saveCheckin(date, { moodIndex, energy, sleepHours, voiceNote });
+      const result = await saveCheckin(date, { moodIndex, energy, sleepHours });
       onSaved && onSaved(result);
       navigate("/calendar");
     } catch (error) {
@@ -81,12 +80,12 @@ const MoodCheckinCard = ({ date, initialCheckin, onSaved }) => {
         </div>
       </div>
 
-      <button className={`voice-note-btn ${isRecording ? "recording" : ""}`} onClick={handleVoiceClick}>
+      <button className="voice-note-btn" onClick={() => setIsRecorderOpen(true)}>
         <span className="voice-icon">✎</span>
         <div>
           <div className="voice-title">음성 기록</div>
           <div className="voice-subtitle">
-            {voiceNote ? voiceNote : isRecording ? "녹음 중..." : "오늘 하루를 음성으로 짧게 남겨주세요"}
+            {voiceNote || "오늘 하루를 음성으로 짧게 남겨주세요"}
           </div>
         </div>
       </button>
@@ -94,6 +93,13 @@ const MoodCheckinCard = ({ date, initialCheckin, onSaved }) => {
       <button className="save-btn" onClick={handleSave} disabled={moodIndex === null || saving}>
         {saving ? "저장 중..." : "체크인 저장"}
       </button>
+
+      {isRecorderOpen && (
+        <VoiceRecorder
+          onClose={() => setIsRecorderOpen(false)}
+          onUploaded={handleVoiceUploaded}
+        />
+      )}
     </section>
   );
 };

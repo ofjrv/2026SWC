@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import "./survey.scss";
 import Footer from "./footer";
+import { apiFetch } from "../../api/client";
 
 // 슬라이더로 남는 항목들
 const surveyItems = [
@@ -67,10 +68,24 @@ function Survey() {
     navigate("/login");
   };
 
-  const handleNext = () => {
-    // TODO(다음 단계): 여기서 POST /api/accounts/self-diagnosis/ 호출 예정
-    console.log({ sleepHours, ...values });
-    navigate("/calendar");
+  const handleNext = async () => {
+    try {
+      await apiFetch("/api/accounts/self-diagnosis/", {
+        method: "POST",
+        body: JSON.stringify({
+          weight_schedule: values.sudden,    
+          weight_stranger: values.stranger,
+          weight_weather: values.weather,
+          sleep_hours_baseline: sleepHours,
+        }),
+      });
+
+
+      navigate("/calendar");
+    } catch (error) {
+      console.error("자가진단 저장 실패:", error);
+      alert("저장에 실패했어요. 다시 시도해주세요.");
+    }
   };
 
   return (
