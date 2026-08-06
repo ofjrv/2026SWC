@@ -22,28 +22,115 @@ def get_daily_weather_live(target_date, region=None) -> DailyWeather | None:
         return None
 
 
-def get_weather_feature_live(target_date, region=None) -> Decimal:
-    """당일(예측 대상일) 날씨의 '쾌청도' feature: 100=맑음/좋음, 0=매우 흐림/나쁨.
+# 자가진단 날씨 문항("날씨가 흐릴 때")의 민감도 하나를, 실제로는 "흐림"과 "더위/추위" 두 세부 요인에
+# 의도적으로 반영하기 위한 서브스코어 분리. 자가진단 응답 스키마(문항 문구/필드)는 그대로다 —
+# weight_weather 값 자체는 하나뿐이고, 이 값이 곱해지는 대상인 weather_feature의 "내부 계산"만 나눈다.
+COMFORT_TEMP_LOW = Decimal("18")  # 이 온도(섭씨) 이상이면 쾌적 구간 시작
+COMFORT_TEMP_HIGH = Decimal("24")  # 이 온도까지는 쾌적 구간(둘 사이는 항상 100점)
+COMFORT_DEVIATION_SPAN = Decimal("15")  # 쾌적 구간 경계에서 이 도(°C)만큼 벗어나면 0점에 수렴
+WORSE_SUBSCORE_WEIGHT = Decimal("0.75")  # cloud_score/temp_comfort_score 중 더 나쁜 쪽에 주는 가중치
 
-    자가진단의 weight_weather는 '날씨가 흐릴 때'라는 부정적 트리거의 민감도이므로,
-    cold_score가 가중 평균으로 계산되어도 방향이 맞도록 cloud_cover_percent(높을수록 흐림)를 반전해서 반환한다.
-    캐시에 없으면 외부 API를 호출(cache-or-fetch)한다.
-    """
-    weather = get_daily_weather_live(target_date, region=region)
+
+def get_cloud_score(weather) -> Decimal:
+    """구름량 기반 '맑음' 점수: 100=구름 한 점 없이 맑음, 0=하늘이 완전히 흐림.
+    weather 또는 cloud_cover_percent가 없으면 중립값(50)."""
     if weather is None or weather.cloud_cover_percent is None:
-        return Decimal("50")  # 데이터 없음/외부 API 실패 시 중립값(50)으로 대체해 전체 계산이 죽지 않게 함
+        return Decimal("50")
     return clamp_0_100(Decimal("100") - weather.cloud_cover_percent)
 
 
+def get_temp_comfort_score(weather) -> Decimal:
+    """기온 쾌적도 점수: COMFORT_TEMP_LOW~HIGH(18~24도) 사이면 100(가장 쾌적),
+    그 범위를 벗어나 너무 덥거나 추울수록 0에 가까워진다(더움/추움 모두 반영, 편도 아님).
+    weather 또는 temperature_avg가 없으면 중립값(50)."""
+    if weather is None or weather.temperature_avg is None:
+        return Decimal("50")
+    temp = weather.temperature_avg
+    if COMFORT_TEMP_LOW <= temp <= COMFORT_TEMP_HIGH:
+        return Decimal("100")
+    deviation = (temp - COMFORT_TEMP_HIGH) if temp > COMFORT_TEMP_HIGH else (COMFORT_TEMP_LOW - temp)
+    return clamp_0_100(Decimal("100") - deviation / COMFORT_DEVIATION_SPAN * Decimal("100"))
+
+
+def get_weather_subscores(weather) -> tuple[Decimal, Decimal]:
+    """(cloud_score, temp_comfort_score) 튜플. presentation.py 등에서 tip/설명 문구가
+    "흐려서"인지 "더워서/추워서"인지 판별할 때 이 둘을 직접 비교해서 쓴다."""
+    return get_cloud_score(weather), get_temp_comfort_score(weather)
+
+
+def combine_weather_subscores(cloud_score: Decimal, temp_comfort_score: Decimal) -> Decimal:
+    """두 서브스코어를 하나의 weather_feature(0~100, 100=좋음)로 합친다.
+
+    단순 평균이면 한쪽이 극단적으로 나쁠 때(예: 맑지만 폭염) 평균에 묻혀 전체 점수가
+    과도하게 좋게 나올 수 있다. 그래서 평균 대신 "더 나쁜 쪽"에 더 큰 가중치(0.75)를 줘서,
+    어느 한 요인이라도 심하게 나쁘면 그 영향이 충분히 드러나게 하되(min처럼 완전히 묻히지는 않고),
+    다른 요인이 좋으면 약간은 완화되도록(순수 min보다는 덜 가혹하게) 한다.
+    """
+    worse = min(cloud_score, temp_comfort_score)
+    better = max(cloud_score, temp_comfort_score)
+    return clamp_0_100(worse * WORSE_SUBSCORE_WEIGHT + better * (Decimal("1") - WORSE_SUBSCORE_WEIGHT))
+
+
+def classify_weather_subfactor(weather) -> str | None:
+    """weather가 dominant negative factor일 때 실제 원인을 "rain"/"hot"/"cold"/"cloudy" 중
+    하나로 분류. weather 정보가 아예 없으면 None(호출부에서 기본 문구로 폴백).
+
+    비(precipitation)는 체감상 가장 즉각적이라 cloud/temp 서브스코어 비교보다 우선한다.
+    비가 아니면 cloud_score와 temp_comfort_score 중 더 낮은(나쁜) 쪽으로 원인을 판별하고,
+    기온 쪽이 원인이면 쾌적 구간(COMFORT_TEMP_LOW~HIGH) 대비 더운지/추운지로 다시 나눈다.
+    presentation.py(tip/comment)와 explanation.py(통합 설명 문단)가 공통으로 이 판정을 쓴다.
+    """
+    if weather is None:
+        return None
+    if weather.precipitation_mm and weather.precipitation_mm > 0:
+        return "rain"
+
+    cloud_score, temp_comfort_score = get_weather_subscores(weather)
+    if temp_comfort_score < cloud_score and weather.temperature_avg is not None:
+        if weather.temperature_avg > COMFORT_TEMP_HIGH:
+            return "hot"
+        if weather.temperature_avg < COMFORT_TEMP_LOW:
+            return "cold"
+    return "cloudy"
+
+
+def get_weather_feature_from_weather(weather) -> Decimal:
+    """DailyWeather 인스턴스(또는 None)로부터 최종 weather_feature를 계산.
+
+    자가진단의 weight_weather는 '날씨가 흐릴 때'라는 부정적 트리거의 민감도이므로,
+    cold_score가 가중 평균으로 계산되어도 방향이 맞도록 반전된 "좋음" 방향 점수를 반환한다.
+    구름/기온 정보가 둘 다 있을 때만 combine_weather_subscores로 합치고, 한쪽만 있으면
+    그 하나만 쓰고(기존 cloud-only 동작과 호환), 둘 다 없으면 중립값(50).
+    """
+    if weather is None:
+        return Decimal("50")
+    has_cloud = weather.cloud_cover_percent is not None
+    has_temp = weather.temperature_avg is not None
+    if has_cloud and has_temp:
+        return combine_weather_subscores(get_cloud_score(weather), get_temp_comfort_score(weather))
+    if has_cloud:
+        return get_cloud_score(weather)
+    if has_temp:
+        return get_temp_comfort_score(weather)
+    return Decimal("50")
+
+
+def get_weather_feature_live(target_date, region=None) -> Decimal:
+    """당일(예측 대상일) 날씨의 weather_feature. 캐시에 없으면 외부 API를 호출(cache-or-fetch)한다."""
+    weather = get_daily_weather_live(target_date, region=region)
+    return get_weather_feature_from_weather(weather)
+
+
 def get_weather_feature_cached(target_date, region=None) -> Decimal | None:
-    """과거(학습용) 날씨 feature. get_weather_feature_live와 동일하게 반전 적용. 캐시에 없으면 None(학습 중 외부 API 호출 방지)."""
+    """과거(학습용) 날씨 feature. get_weather_feature_live와 동일한 계산이되, 캐시에 아예 없는
+    날짜는 None(학습 중 외부 API 호출 방지 — 이 날짜는 학습 데이터에서 제외됨)."""
     from django.conf import settings
 
     region = region or settings.WEATHER_DEFAULT_REGION
     weather = DailyWeather.objects.filter(date=target_date, region=region).first()
-    if weather is None or weather.cloud_cover_percent is None:
+    if weather is None:
         return None
-    return clamp_0_100(Decimal("100") - weather.cloud_cover_percent)
+    return get_weather_feature_from_weather(weather)
 
 
 def get_schedule_density_feature(user, target_date) -> Decimal:
