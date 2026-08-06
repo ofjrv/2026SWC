@@ -69,6 +69,12 @@ class ScheduleDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class GoogleConnectView(APIView):
+    """프론트가 window.location.href로 직접 이동하지 않고 fetch(Authorization 헤더 포함)로
+    호출하는 엔드포인트라, 302 리다이렉트 대신 인증 URL을 JSON으로 반환한다. state 값은
+    세션이 아니라 서명된 토큰(oauth.build_authorization_url 내부의 signing.dumps, user_id 포함)에
+    실려 있어 별도 저장소가 필요 없다 — 콜백에서 서명 검증만으로 사용자를 식별한다(resolve_user_id_from_state).
+    """
+
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
@@ -77,7 +83,7 @@ class GoogleConnectView(APIView):
         except oauth.GoogleOAuthError as exc:
             raise ValidationError(str(exc))
 
-        return redirect(authorization_url)
+        return Response({"url": authorization_url})
 
 
 class GoogleCallbackView(APIView):
