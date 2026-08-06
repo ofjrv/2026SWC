@@ -7,7 +7,6 @@ class VoiceEvent(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="voice_events"
     )
-    audio_file = models.FileField(upload_to="voice_events/%Y/%m/%d/")
     event_date = models.DateField(default=timezone.localdate)
 
     transcript = models.TextField(blank=True, default="")

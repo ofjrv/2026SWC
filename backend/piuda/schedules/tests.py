@@ -11,6 +11,7 @@ from accounts.models import User
 
 from .models import GoogleCalendarToken, Schedule
 from .oauth import GoogleOAuthError
+from django.test import override_settings
 
 
 def auth_headers_for(user):
@@ -166,6 +167,7 @@ class GoogleOAuthConnectCallbackTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="", GOOGLE_OAUTH_CLIENT_SECRET="")
     def test_connect_without_client_config_returns_400(self):
         self.client.credentials(**auth_headers_for(self.user))
 

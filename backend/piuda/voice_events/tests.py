@@ -1,11 +1,9 @@
-import shutil
-import tempfile
 from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -13,11 +11,10 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import User
+from predictions.models import DailyPrediction
 
 from .analysis import EmotionAnalysisResult, VoiceFeatures, WhisperLibrosaAnalyzer, calculate_impact
 from .models import VoiceEvent
-
-TEST_MEDIA_ROOT = tempfile.mkdtemp()
 
 
 def auth_headers_for(user):
@@ -68,13 +65,7 @@ class IntensityComputationTests(TestCase):
         self.assertEqual(high, 100.0)
 
 
-@override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
 class VoiceEventUploadTests(APITestCase):
-    @classmethod
-    def tearDownClass(cls):
-        super().tearDownClass()
-        shutil.rmtree(TEST_MEDIA_ROOT, ignore_errors=True)
-
     def setUp(self):
         self.user = User.objects.create_user(
             email="voice@piuda.com", password="sturdy-passw0rd", nickname="음성유저"
@@ -120,7 +111,7 @@ class VoiceEventUploadTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         today = timezone.localdate()
         mock_recalculate.assert_called_once_with(
-            user=self.user, dates=[today, today + timedelta(days=1)]
+            user=self.user, primary_date=today, secondary_dates=[today + timedelta(days=1)]
         )
 
     def test_upload_requires_authentication(self):
@@ -135,14 +126,98 @@ class VoiceEventUploadTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    @patch("voice_events.services.recalculate_for_dates")
+    @patch("voice_events.services.get_analyzer")
+    def test_original_audio_is_not_persisted(self, mock_get_analyzer, mock_recalculate):
+        # 정책: 원본 오디오는 STT/피처 추출에만 쓰고 저장하지 않는다 (transcript/피처만 영구 보관).
+        mock_analyzer = MagicMock()
+        mock_analyzer.analyze.return_value = fake_analysis_result()
+        mock_get_analyzer.return_value = mock_analyzer
 
-@override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
+        response = self._upload()
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertNotIn("audio_file", response.data)
+        event = VoiceEvent.objects.get()
+        self.assertFalse(hasattr(event, "audio_file"))
+
+
+class VoiceEventRecalculationPolicyTests(APITestCase):
+    """"예측은 버튼을 눌러야만 생성된다" 원칙: voice_event 저장 시
+    D(당일)는 저장된 예측이 없어도 생성되지만, D+1(다음날)은 이미 저장된 예측이 있을 때만
+    갱신되고, 없으면 새로 생성되지 않아야 한다. get_analyzer/weather만 모킹하고
+    recalculate_for_dates는 실제 로직을 그대로 태운다."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="recalc@piuda.com", password="sturdy-passw0rd", nickname="재계산유저"
+        )
+        self.client.credentials(**auth_headers_for(self.user))
+        self.url = reverse("voice-event-list-create")
+
+    def _upload(self, mock_get_analyzer, mock_get_provider):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+        mock_analyzer = MagicMock()
+        mock_analyzer.analyze.return_value = fake_analysis_result()
+        mock_get_analyzer.return_value = mock_analyzer
+        audio = SimpleUploadedFile("test.wav", b"fake-audio-bytes", content_type="audio/wav")
+        return self.client.post(self.url, {"audio_file": audio}, format="multipart")
+
+    @patch("weather.services.get_weather_provider")
+    @patch("voice_events.services.get_analyzer")
+    def test_d_prediction_is_created_even_without_prior_prediction(
+        self, mock_get_analyzer, mock_get_provider
+    ):
+        today = timezone.localdate()
+        self.assertFalse(DailyPrediction.objects.filter(user=self.user, date=today).exists())
+
+        response = self._upload(mock_get_analyzer, mock_get_provider)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(DailyPrediction.objects.filter(user=self.user, date=today).exists())
+
+    @patch("weather.services.get_weather_provider")
+    @patch("voice_events.services.get_analyzer")
+    def test_d_plus_1_prediction_is_not_created_when_missing(
+        self, mock_get_analyzer, mock_get_provider
+    ):
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        self.assertFalse(DailyPrediction.objects.filter(user=self.user, date=tomorrow).exists())
+
+        response = self._upload(mock_get_analyzer, mock_get_provider)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(DailyPrediction.objects.filter(user=self.user, date=tomorrow).exists())
+
+    @patch("weather.services.get_weather_provider")
+    @patch("voice_events.services.get_analyzer")
+    def test_d_plus_1_prediction_is_updated_when_already_saved(
+        self, mock_get_analyzer, mock_get_provider
+    ):
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        DailyPrediction.objects.create(
+            user=self.user,
+            date=tomorrow,
+            cold_score=Decimal("11.11"),
+            blend_weight=Decimal("0"),
+            voice_offset=Decimal("0"),
+            final_score=Decimal("11.11"),
+        )
+
+        response = self._upload(mock_get_analyzer, mock_get_provider)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            DailyPrediction.objects.filter(user=self.user, date=tomorrow).count(), 1
+        )
+        updated = DailyPrediction.objects.get(user=self.user, date=tomorrow)
+        # voice_event의 감쇠 offset이 반영돼 값이 갱신됐어야 한다
+        self.assertNotEqual(updated.final_score, Decimal("11.11"))
+
+
 class VoiceEventListDetailTests(APITestCase):
-    @classmethod
-    def tearDownClass(cls):
-        super().tearDownClass()
-        shutil.rmtree(TEST_MEDIA_ROOT, ignore_errors=True)
-
     def setUp(self):
         self.user = User.objects.create_user(
             email="listdetail@piuda.com", password="sturdy-passw0rd", nickname="목록유저"
@@ -156,7 +231,6 @@ class VoiceEventListDetailTests(APITestCase):
     def _create_event(self, user, event_date, intensity):
         return VoiceEvent.objects.create(
             user=user,
-            audio_file=SimpleUploadedFile("e.wav", b"x"),
             event_date=event_date,
             intensity=Decimal(str(intensity)),
         )

@@ -578,10 +578,20 @@ class FeatureGatheringTests(TestCase):
     def test_training_rows_skip_dates_without_cached_weather(self):
         d1, d2 = date(2026, 6, 1), date(2026, 6, 8)
         CheckIn.objects.create(
-            user=self.user, date=d1, mood_level=3, mood_score=convert_mood_level_to_score(3)
+            user=self.user,
+            date=d1,
+            mood_level=3,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
+            mood_score=convert_mood_level_to_score(3),
         )
         CheckIn.objects.create(
-            user=self.user, date=d2, mood_level=4, mood_score=convert_mood_level_to_score(4)
+            user=self.user,
+            date=d2,
+            mood_level=4,
+            energy_level=3,
+            sleep_hours=Decimal("7.5"),
+            mood_score=convert_mood_level_to_score(4),
         )
         DailyWeather.objects.create(
             date=d1, region="seoul", cloud_cover_percent=Decimal("30.00"), source="cached"
@@ -592,17 +602,83 @@ class FeatureGatheringTests(TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0][1], float(convert_mood_level_to_score(3)))
 
+    def test_training_rows_use_each_checkins_actual_sleep_hours_not_baseline(self):
+        # baseline은 유저마다 1개뿐이라 모든 row에 재사용하면 분산이 0이 되어 회귀에서 의미 없는 feature가 됨.
+        # 학습 데이터는 baseline이 아니라 그 체크인 날의 실제 sleep_hours를 써야 한다.
+        self.user.sleep_hours_baseline = Decimal("8.0")
+        self.user.save(update_fields=["sleep_hours_baseline"])
+
+        d1, d2 = date(2026, 6, 1), date(2026, 6, 8)
+        DailyWeather.objects.create(
+            date=d1, region="seoul", cloud_cover_percent=Decimal("50.00"), source="cached"
+        )
+        DailyWeather.objects.create(
+            date=d2, region="seoul", cloud_cover_percent=Decimal("50.00"), source="cached"
+        )
+        CheckIn.objects.create(
+            user=self.user,
+            date=d1,
+            mood_level=3,
+            energy_level=3,
+            sleep_hours=Decimal("4.0"),  # baseline(8.0)과 다른 실제 값
+            mood_score=convert_mood_level_to_score(3),
+        )
+        CheckIn.objects.create(
+            user=self.user,
+            date=d2,
+            mood_level=3,
+            energy_level=3,
+            sleep_hours=Decimal("8.0"),  # baseline과 우연히 같은 값
+            mood_score=convert_mood_level_to_score(3),
+        )
+
+        rows = features.get_training_rows(self.user)
+        # sleep_hours=4.0 -> deficit=4/8*100=50, sleep_hours=8.0 -> deficit=0
+        sleep_feature_values = sorted(row[0][2] for row in rows)
+        self.assertEqual(sleep_feature_values, [0.0, 50.0])
+
+    def test_training_rows_feed_a_warm_model_that_actually_uses_sleep_variance(self):
+        # baseline을 계속 썼다면(과거 버그) sleep 컬럼이 모든 row에서 동일해 분산이 0이 되고,
+        # sklearn LinearRegression은 그 컬럼의 계수를 0으로 학습했을 것이다.
+        base_date = date(2026, 5, 4)
+        sleep_hours_values = [
+            Decimal("8.0"),
+            Decimal("6.0"),
+            Decimal("4.0"),
+            Decimal("2.0"),
+            Decimal("0.0"),
+        ]
+        mood_levels = [1, 2, 3, 4, 5]  # sleep feature(0/25/50/75/100)와 mood_score가 정확히 일치
+
+        for i, (sleep_hours, level) in enumerate(zip(sleep_hours_values, mood_levels)):
+            d = base_date + timedelta(weeks=i)
+            DailyWeather.objects.create(
+                date=d, region="seoul", cloud_cover_percent=Decimal("50.00"), source="cached"
+            )
+            CheckIn.objects.create(
+                user=self.user,
+                date=d,
+                mood_level=level,
+                energy_level=3,
+                sleep_hours=sleep_hours,
+                mood_score=convert_mood_level_to_score(level),
+            )
+
+        rows = features.get_training_rows(self.user)
+        model = fit_warm_start_model(rows)
+
+        self.assertIsNotNone(model)
+        self.assertGreater(abs(model.coef_[2]), 0.5)
+
     def test_voice_offset_inputs_only_within_window(self):
         target_date = date(2026, 7, 28)
         VoiceEvent.objects.create(
             user=self.user,
-            audio_file="voice_events/test-in-window.wav",
             event_date=target_date - timedelta(days=1),
             intensity=Decimal("80.00"),
         )
         VoiceEvent.objects.create(
             user=self.user,
-            audio_file="voice_events/test-out-of-window.wav",
             event_date=target_date - timedelta(days=3),
             intensity=Decimal("80.00"),
         )
@@ -665,7 +741,6 @@ class PredictionOrchestrationTests(TestCase):
         # 구름 90% -> 쾌청도=10, 하루 종일 근무(꽉 참) -> 여유도=0 -> cold=(60*10+40*0)/100=6
         VoiceEvent.objects.create(
             user=self.user,
-            audio_file="voice_events/offset-test.wav",
             event_date=target_date,
             intensity=Decimal("80.00"),
         )
@@ -683,7 +758,6 @@ class PredictionOrchestrationTests(TestCase):
         )
         VoiceEvent.objects.create(
             user=self.user,
-            audio_file="voice_events/clamp-test.wav",
             event_date=target_date,
             intensity=Decimal("100.00"),
         )
@@ -703,7 +777,12 @@ class PredictionOrchestrationTests(TestCase):
                 date=d, region="seoul", cloud_cover_percent=weather_value, source="cached"
             )
             CheckIn.objects.create(
-                user=self.user, date=d, mood_level=level, mood_score=convert_mood_level_to_score(level)
+                user=self.user,
+                date=d,
+                mood_level=level,
+                energy_level=3,
+                sleep_hours=Decimal("7.5"),  # weather 외 다른 feature는 상수로 고정해 weather만의 효과를 검증
+                mood_score=convert_mood_level_to_score(level),
             )
 
         target_date = training_dates[-1] + timedelta(weeks=1)  # 같은 요일 유지
@@ -807,25 +886,74 @@ class GetOrCalculateAndRecalculateTests(TestCase):
         self.assertEqual(prediction.date, self.target_date)
 
     @patch("weather.services.get_weather_provider")
-    def test_recalculate_for_dates_upserts_without_duplicating_rows(self, mock_get_provider):
+    def test_recalculate_for_dates_upserts_primary_date_without_duplicating_rows(
+        self, mock_get_provider
+    ):
         from weather.services import WeatherProviderError
 
         mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
 
-        recalculate_for_dates(self.user, [self.target_date])
+        recalculate_for_dates(self.user, self.target_date)
         first = DailyPrediction.objects.get(user=self.user, date=self.target_date)
 
         # 날씨 캐시를 직접 채워 재계산 결과가 달라지도록 만든 뒤 다시 재계산
         DailyWeather.objects.create(
             date=self.target_date, region="seoul", cloud_cover_percent=Decimal("99.00"), source="cached"
         )
-        recalculate_for_dates(self.user, [self.target_date])
+        recalculate_for_dates(self.user, self.target_date)
 
         self.assertEqual(
             DailyPrediction.objects.filter(user=self.user, date=self.target_date).count(), 1
         )
         second = DailyPrediction.objects.get(user=self.user, date=self.target_date)
         self.assertNotEqual(first.cold_score, second.cold_score)
+
+    @patch("weather.services.get_weather_provider")
+    def test_recalculate_for_dates_skips_secondary_date_without_saved_prediction(
+        self, mock_get_provider
+    ):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+        secondary_date = self.target_date + timedelta(days=1)
+        self.assertFalse(
+            DailyPrediction.objects.filter(user=self.user, date=secondary_date).exists()
+        )
+
+        results = recalculate_for_dates(
+            self.user, self.target_date, secondary_dates=[secondary_date]
+        )
+
+        # secondary_date(D+1)는 저장된 예측이 없었으므로 새로 생성되지 않고 건너뛰어야 한다
+        self.assertFalse(
+            DailyPrediction.objects.filter(user=self.user, date=secondary_date).exists()
+        )
+        self.assertEqual(len(results), 1)  # primary_date만 반환
+        self.assertTrue(DailyPrediction.objects.filter(user=self.user, date=self.target_date).exists())
+
+    @patch("weather.services.get_weather_provider")
+    def test_recalculate_for_dates_updates_secondary_date_with_saved_prediction(
+        self, mock_get_provider
+    ):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+        secondary_date = self.target_date + timedelta(days=1)
+        DailyPrediction.objects.create(
+            user=self.user,
+            date=secondary_date,
+            cold_score=Decimal("11.11"),
+            blend_weight=Decimal("0"),
+            final_score=Decimal("11.11"),
+        )
+
+        recalculate_for_dates(self.user, self.target_date, secondary_dates=[secondary_date])
+
+        self.assertEqual(
+            DailyPrediction.objects.filter(user=self.user, date=secondary_date).count(), 1
+        )
+        updated = DailyPrediction.objects.get(user=self.user, date=secondary_date)
+        self.assertNotEqual(updated.final_score, Decimal("11.11"))
 
 
 # ---------------------------------------------------------------------------
@@ -849,18 +977,95 @@ class PredictionViewTests(APITestCase):
         response = self.client.get(reverse("prediction-monthly"))
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    @patch("weather.services.get_weather_provider")
-    def test_monthly_returns_one_entry_per_day(self, mock_get_provider):
-        from weather.services import WeatherProviderError
+    def test_monthly_does_not_auto_generate_predictions(self):
+        # 요구사항: monthly 뷰는 절대 즉석 계산/저장을 하지 않는다
+        response = self.client.get(reverse("prediction-monthly"), {"year": 2026, "month": 7})
 
-        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, [])
+        self.assertEqual(DailyPrediction.objects.count(), 0)
+
+    def test_monthly_only_returns_dates_with_saved_predictions(self):
+        DailyPrediction.objects.create(
+            user=self.user,
+            date=date(2026, 7, 5),
+            cold_score=Decimal("70"),
+            blend_weight=Decimal("0"),
+            final_score=Decimal("70"),
+        )
+        DailyPrediction.objects.create(
+            user=self.user,
+            date=date(2026, 7, 20),
+            cold_score=Decimal("40"),
+            blend_weight=Decimal("0"),
+            final_score=Decimal("40"),
+        )
+        # 이 달의 다른 날짜(예: 7/1, 7/31)는 예측이 없으므로 응답에 없어야 함
 
         response = self.client.get(reverse("prediction-monthly"), {"year": 2026, "month": 7})
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 31)
-        self.assertEqual(response.data[0]["date"], "2026-07-01")
-        self.assertEqual(response.data[-1]["date"], "2026-07-31")
+        self.assertEqual(len(response.data), 2)
+        self.assertEqual(
+            [entry["date"] for entry in response.data], ["2026-07-05", "2026-07-20"]
+        )
+
+    def test_monthly_excludes_other_users_predictions(self):
+        other_user = User.objects.create_user(
+            email="other-view@piuda.com", password="sturdy-passw0rd", nickname="다른유저"
+        )
+        DailyPrediction.objects.create(
+            user=other_user,
+            date=date(2026, 7, 10),
+            cold_score=Decimal("50"),
+            blend_weight=Decimal("0"),
+            final_score=Decimal("50"),
+        )
+
+        response = self.client.get(reverse("prediction-monthly"), {"year": 2026, "month": 7})
+
+        self.assertEqual(response.data, [])
+
+    def test_monthly_excludes_dates_outside_requested_month(self):
+        DailyPrediction.objects.create(
+            user=self.user,
+            date=date(2026, 6, 30),
+            cold_score=Decimal("50"),
+            blend_weight=Decimal("0"),
+            final_score=Decimal("50"),
+        )
+        DailyPrediction.objects.create(
+            user=self.user,
+            date=date(2026, 8, 1),
+            cold_score=Decimal("50"),
+            blend_weight=Decimal("0"),
+            final_score=Decimal("50"),
+        )
+
+        response = self.client.get(reverse("prediction-monthly"), {"year": 2026, "month": 7})
+
+        self.assertEqual(response.data, [])
+
+    def test_daily_trigger_then_monthly_shows_the_generated_date(self):
+        # daily "예측하기" 흐름으로 생성한 날짜가 monthly 응답에 나타나야 한다
+        with patch("weather.services.get_weather_provider") as mock_get_provider:
+            from weather.services import WeatherProviderError
+
+            mock_get_provider.side_effect = WeatherProviderError(
+                "테스트에서는 외부 API를 호출하지 않음"
+            )
+            daily_response = self.client.get(
+                reverse("prediction-daily"), {"date": "2026-07-15"}
+            )
+        self.assertEqual(daily_response.status_code, status.HTTP_200_OK)
+        self.assertTrue(DailyPrediction.objects.filter(user=self.user, date=date(2026, 7, 15)).exists())
+
+        monthly_response = self.client.get(
+            reverse("prediction-monthly"), {"year": 2026, "month": 7}
+        )
+
+        self.assertEqual(len(monthly_response.data), 1)
+        self.assertEqual(monthly_response.data[0]["date"], "2026-07-15")
 
     def test_daily_requires_authentication(self):
         self.client.credentials()

@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from . import presentation
 from .features import get_daily_weather_live, get_schedule_density_feature
+from .models import DailyPrediction
 from .serializers import (
     DailyPredictionSerializer,
     DailyQuerySerializer,
@@ -17,6 +18,10 @@ from .services import get_or_calculate_prediction
 
 
 class MonthlyPredictionView(APIView):
+    """캘린더 메인 화면용. 예측은 사용자가 daily 화면에서 "예측하기"를 눌러야만 생성되므로,
+    이 뷰는 절대 즉석 계산/저장을 하지 않고 이미 DailyPrediction으로 저장된 날짜만 반환한다.
+    아직 예측이 생성되지 않은 날짜는 응답 배열에서 아예 빠진다(플래그가 아니라 누락으로 표현)."""
+
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
@@ -26,13 +31,14 @@ class MonthlyPredictionView(APIView):
         month = query.validated_data["month"]
 
         _, days_in_month = calendar.monthrange(year, month)
-        entries = []
-        for day in range(1, days_in_month + 1):
-            target_date = date(year, month, day)
-            prediction = get_or_calculate_prediction(request.user, target_date)
-            entries.append({"date": target_date, "final_score": prediction.final_score})
+        start_date = date(year, month, 1)
+        end_date = date(year, month, days_in_month)
 
-        return Response(MonthlyPredictionEntrySerializer(entries, many=True).data)
+        predictions = DailyPrediction.objects.filter(
+            user=request.user, date__range=(start_date, end_date)
+        ).order_by("date")
+
+        return Response(MonthlyPredictionEntrySerializer(predictions, many=True).data)
 
 
 class DailyPredictionView(APIView):

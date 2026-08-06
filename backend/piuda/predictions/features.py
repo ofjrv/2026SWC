@@ -69,17 +69,22 @@ def get_schedule_density_feature(user, target_date) -> Decimal:
     return Decimal("100") - density
 
 
-def get_sleep_feature(user) -> Decimal:
-    """평균 수면(8시간) 대비 부족한 정도를 0~100 위험도로 환산한 값.
-
-    현재는 일별 실제 수면 기록이 없어 sleep_hours_baseline(자가진단 값)을 상수로 사용한다.
-    실제 일별 수면 기록 기능이 생기면 이 함수를 그 값으로 교체할 것.
-    """
-    baseline = user.sleep_hours_baseline
-    if baseline is None:
+def _sleep_hours_to_feature(sleep_hours) -> Decimal:
+    """실수면시간(hours)을 평균(8시간) 대비 부족한 정도의 0~100 위험도로 환산."""
+    if sleep_hours is None:
         return Decimal("0")
-    deficit = Decimal("8") - baseline
+    deficit = Decimal("8") - Decimal(str(sleep_hours))
     return clamp_0_100(deficit / Decimal("8") * Decimal("100"))
+
+
+def get_sleep_feature(user) -> Decimal:
+    """라이브 예측(오늘) 시점의 수면 feature.
+
+    예측 대상일은 아직 그날의 실제 체크인이 존재하지 않으므로(체크인이 곧 예측 대상 그 자체이기 때문)
+    sleep_hours_baseline(자가진단 시 1회 입력된 값)을 대체값으로 사용한다.
+    학습 데이터(get_training_rows)는 이미 지난 체크인이라 실제 sleep_hours를 알 수 있으므로 이 함수를 쓰지 않는다.
+    """
+    return _sleep_hours_to_feature(user.sleep_hours_baseline)
 
 
 def get_day_of_week_feature(target_date) -> int:
@@ -106,7 +111,7 @@ def get_training_rows(user) -> list[tuple[tuple[float, float, float, int], float
             continue
 
         schedule_feature = get_schedule_density_feature(user, checkin.date)
-        sleep_feature = get_sleep_feature(user)
+        sleep_feature = _sleep_hours_to_feature(checkin.sleep_hours)
         day_of_week = get_day_of_week_feature(checkin.date)
 
         features = (
