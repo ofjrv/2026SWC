@@ -31,7 +31,8 @@ class PredictionResult:
 
 
 def calculate_prediction_for_date(user, target_date) -> PredictionResult:
-    weather_feature = features.get_weather_feature_live(target_date)
+    weather = features.get_daily_weather_live(target_date)
+    weather_feature = features.get_weather_feature_from_weather(weather)
     schedule_feature = features.get_schedule_density_feature(user, target_date)
     sleep_feature = features.get_sleep_feature(user)
     day_of_week = features.get_day_of_week_feature(target_date)
@@ -72,6 +73,7 @@ def calculate_prediction_for_date(user, target_date) -> PredictionResult:
             blend_weight=w,
             voice_offset=voice_offset,
             contributions=contributions,
+            weather=weather,
         )
     )
 

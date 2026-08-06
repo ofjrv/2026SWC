@@ -234,7 +234,7 @@ class ContributionDecompositionTests(TestCase):
 
 
 class ExplanationGeneratorTests(TestCase):
-    def _context(self, **contributions):
+    def _context(self, weather_obj=None, **contributions):
         base = {
             "weather": Decimal("0"),
             "schedule": Decimal("0"),
@@ -250,7 +250,19 @@ class ExplanationGeneratorTests(TestCase):
             blend_weight=Decimal("0"),
             voice_offset=Decimal("0"),
             contributions=base,
+            weather=weather_obj,
         )
+
+    def _weather(self, **overrides):
+        base = dict(
+            date=date(2026, 7, 28),
+            region="seoul",
+            precipitation_mm=Decimal("0"),
+            cloud_cover_percent=Decimal("20"),
+            temperature_avg=Decimal("20"),
+        )
+        base.update(overrides)
+        return DailyWeather(**base)
 
     def test_no_significant_factor_gives_generic_sentence(self):
         explanation = TemplateExplanationGenerator().generate(self._context())
@@ -298,6 +310,48 @@ class ExplanationGeneratorTests(TestCase):
         self.assertIn("다행히", explanation)
         self.assertIn("날씨", explanation)
         self.assertIn("일정", explanation)
+
+    def test_negative_weather_clause_blames_cloud_when_cloud_is_worse(self):
+        weather = self._weather(cloud_cover_percent=Decimal("95"), temperature_avg=Decimal("20"))
+        explanation = TemplateExplanationGenerator().generate(
+            self._context(weather_obj=weather, weather=Decimal("-80.00"))
+        )
+        self.assertIn("흐린", explanation)
+        self.assertNotIn("더운", explanation)
+
+    def test_negative_weather_clause_blames_heat_when_heat_is_worse(self):
+        weather = self._weather(cloud_cover_percent=Decimal("5"), temperature_avg=Decimal("35"))
+        explanation = TemplateExplanationGenerator().generate(
+            self._context(weather_obj=weather, weather=Decimal("-80.00"))
+        )
+        self.assertIn("더운", explanation)
+        self.assertNotIn("흐린", explanation)
+
+    def test_negative_weather_clause_blames_cold_when_cold_is_worse(self):
+        weather = self._weather(cloud_cover_percent=Decimal("5"), temperature_avg=Decimal("-5"))
+        explanation = TemplateExplanationGenerator().generate(
+            self._context(weather_obj=weather, weather=Decimal("-80.00"))
+        )
+        self.assertIn("쌀쌀한", explanation)
+
+    def test_negative_weather_clause_blames_rain_over_cloud_or_heat(self):
+        weather = self._weather(
+            precipitation_mm=Decimal("5"), cloud_cover_percent=Decimal("95"), temperature_avg=Decimal("35")
+        )
+        explanation = TemplateExplanationGenerator().generate(
+            self._context(weather_obj=weather, weather=Decimal("-80.00"))
+        )
+        self.assertIn("비", explanation)
+        self.assertNotIn("흐린", explanation)
+        self.assertNotIn("더운", explanation)
+
+    def test_positive_weather_clause_unaffected_by_subfactor_split(self):
+        # 날씨가 긍정적으로 기여할 땐 기존처럼 일반적인 "맑고 좋은 날씨" 문구 그대로
+        weather = self._weather(cloud_cover_percent=Decimal("5"), temperature_avg=Decimal("20"))
+        explanation = TemplateExplanationGenerator().generate(
+            self._context(weather_obj=weather, weather=Decimal("80.00"))
+        )
+        self.assertIn("좋아질", explanation)
 
 
 # ---------------------------------------------------------------------------
@@ -687,6 +741,128 @@ class FeatureGatheringTests(TestCase):
         self.assertEqual(len(inputs), 1)
 
 
+class WeatherSubscoreTests(TestCase):
+    """자가진단 날씨 문항(weight_weather)이 흐림/더위 두 세부 요인 모두에 반영되도록
+    weather_feature를 cloud_score/temp_comfort_score로 분리한 계산 검증."""
+
+    def _weather(self, **overrides):
+        base = dict(
+            date=date(2026, 7, 28),
+            region="seoul",
+            precipitation_mm=Decimal("0"),
+        )
+        base.update(overrides)
+        return DailyWeather(**base)
+
+    def test_cloud_score_inverts_cloud_cover(self):
+        weather = self._weather(cloud_cover_percent=Decimal("30"))
+        self.assertEqual(features.get_cloud_score(weather), Decimal("70"))
+
+    def test_cloud_score_neutral_when_missing(self):
+        self.assertEqual(features.get_cloud_score(None), Decimal("50"))
+        self.assertEqual(
+            features.get_cloud_score(self._weather(cloud_cover_percent=None)), Decimal("50")
+        )
+
+    def test_temp_comfort_score_full_within_comfort_band(self):
+        weather = self._weather(temperature_avg=Decimal("20"))
+        self.assertEqual(features.get_temp_comfort_score(weather), Decimal("100"))
+
+    def test_temp_comfort_score_drops_when_too_hot(self):
+        # 상한(24)보다 9도 높음 -> 9/15*100=60점 감점 -> 40점
+        weather = self._weather(temperature_avg=Decimal("33"))
+        self.assertEqual(features.get_temp_comfort_score(weather), Decimal("40"))
+
+    def test_temp_comfort_score_drops_when_too_cold(self):
+        # 하한(18)보다 6도 낮음 -> 6/15*100=40점 감점 -> 60점
+        weather = self._weather(temperature_avg=Decimal("12"))
+        self.assertEqual(features.get_temp_comfort_score(weather), Decimal("60"))
+
+    def test_temp_comfort_score_clamped_at_zero_for_extreme_heat(self):
+        weather = self._weather(temperature_avg=Decimal("50"))
+        self.assertEqual(features.get_temp_comfort_score(weather), Decimal("0"))
+
+    def test_temp_comfort_score_neutral_when_missing(self):
+        self.assertEqual(features.get_temp_comfort_score(None), Decimal("50"))
+        self.assertEqual(
+            features.get_temp_comfort_score(self._weather(temperature_avg=None)), Decimal("50")
+        )
+
+    def test_combine_weighs_worse_subscore_more_than_a_plain_average(self):
+        # cloud=100(맑음), temp=0(극단적 폭염) -> 평균이면 50이라 "보통"으로 묻히지만,
+        # 더 나쁜 쪽(0)에 0.75 가중치를 줘서 25로 낮게 나와야 한다
+        combined = features.combine_weather_subscores(Decimal("100"), Decimal("0"))
+        self.assertEqual(combined, Decimal("25"))
+        self.assertLess(combined, Decimal("50"))  # 단순 평균보다 낮아야 함
+
+    def test_combine_is_order_independent(self):
+        self.assertEqual(
+            features.combine_weather_subscores(Decimal("100"), Decimal("0")),
+            features.combine_weather_subscores(Decimal("0"), Decimal("100")),
+        )
+
+    def test_weather_feature_uses_cloud_only_when_temperature_missing(self):
+        # 과거 동작과의 호환성: 기온 정보가 없으면 구름 점수만 사용
+        weather = self._weather(cloud_cover_percent=Decimal("45"), temperature_avg=None)
+        self.assertEqual(features.get_weather_feature_from_weather(weather), Decimal("55"))
+
+    def test_weather_feature_uses_temp_only_when_cloud_missing(self):
+        weather = self._weather(cloud_cover_percent=None, temperature_avg=Decimal("20"))
+        self.assertEqual(features.get_weather_feature_from_weather(weather), Decimal("100"))
+
+    def test_weather_feature_neutral_when_weather_is_none(self):
+        self.assertEqual(features.get_weather_feature_from_weather(None), Decimal("50"))
+
+    def test_weather_feature_blends_when_both_present(self):
+        # cloud_score=100(맑음), temp_comfort_score=40(더움) -> 40*0.75+100*0.25=55
+        weather = self._weather(cloud_cover_percent=Decimal("0"), temperature_avg=Decimal("33"))
+        self.assertEqual(features.get_weather_feature_from_weather(weather), Decimal("55"))
+
+
+class WeatherSubfactorClassificationTests(TestCase):
+    """generate_comment/generate_action, explanation의 weather 절이 실제로 흐림/더위/추위/비
+    중 무엇을 지목해야 하는지 판별하는 classify_weather_subfactor 검증."""
+
+    def _weather(self, **overrides):
+        base = dict(
+            date=date(2026, 7, 28),
+            region="seoul",
+            precipitation_mm=Decimal("0"),
+            cloud_cover_percent=Decimal("20"),
+            temperature_avg=Decimal("20"),
+        )
+        base.update(overrides)
+        return DailyWeather(**base)
+
+    def test_none_weather_returns_none(self):
+        self.assertIsNone(features.classify_weather_subfactor(None))
+
+    def test_rain_takes_priority_over_cloud_and_heat(self):
+        weather = self._weather(
+            precipitation_mm=Decimal("5"), cloud_cover_percent=Decimal("90"), temperature_avg=Decimal("35")
+        )
+        self.assertEqual(features.classify_weather_subfactor(weather), "rain")
+
+    def test_cloudy_only_bad_case(self):
+        # 흐림만 나쁘고 기온은 쾌적
+        weather = self._weather(cloud_cover_percent=Decimal("95"), temperature_avg=Decimal("20"))
+        self.assertEqual(features.classify_weather_subfactor(weather), "cloudy")
+
+    def test_hot_only_bad_case(self):
+        # 기온만 나쁘고(폭염) 구름은 적음
+        weather = self._weather(cloud_cover_percent=Decimal("5"), temperature_avg=Decimal("35"))
+        self.assertEqual(features.classify_weather_subfactor(weather), "hot")
+
+    def test_cold_only_bad_case(self):
+        weather = self._weather(cloud_cover_percent=Decimal("5"), temperature_avg=Decimal("-5"))
+        self.assertEqual(features.classify_weather_subfactor(weather), "cold")
+
+    def test_both_bad_case_picks_the_worse_subfactor(self):
+        # cloud_score=20(매우 나쁨) < temp_comfort_score=40(나쁨) -> "cloudy"가 원인으로 지목돼야 함
+        weather = self._weather(cloud_cover_percent=Decimal("80"), temperature_avg=Decimal("33"))
+        self.assertEqual(features.classify_weather_subfactor(weather), "cloudy")
+
+
 # ---------------------------------------------------------------------------
 # services.py: full orchestration, hand-verified end to end
 # ---------------------------------------------------------------------------
@@ -846,6 +1022,101 @@ class ContributionSignRegressionTests(TestCase):
         self.assertEqual(comment, "비 소식 때문에 기분이 살짝 가라앉을 수 있어요.")
         self.assertEqual(action, "따뜻한 차 한 잔은 어때요")
         self.assertIn("날씨", result.explanation)
+
+
+class WeatherSubfactorRegressionTests(TestCase):
+    """자가진단 날씨 문항(weight_weather) 하나가 흐림/더위 두 세부 요인 모두에 의도적으로
+    반영되고, comment/action/explanation이 실제 지배 요인과 방향/내용이 일치하는지
+    calculate_prediction_for_date부터 엔드투엔드로 검증(요구사항 4)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="weathersplit@piuda.com",
+            password="sturdy-passw0rd",
+            nickname="날씨분리",
+            weight_weather=Decimal("100.00"),
+            weight_schedule=Decimal("0.00"),
+        )
+
+    @patch("weather.services.get_weather_provider")
+    def test_cloudy_only_case_blames_cloud_not_heat(self, mock_get_provider):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("no network in tests")
+        target_date = date(2026, 8, 11)
+        DailyWeather.objects.create(
+            date=target_date,
+            region="seoul",
+            cloud_cover_percent=Decimal("95.00"),  # 매우 흐림
+            temperature_avg=Decimal("20.00"),  # 쾌적한 기온
+            precipitation_mm=Decimal("0.00"),
+            source="cached",
+        )
+
+        result = calculate_prediction_for_date(self.user, target_date)
+        self.assertLess(Decimal(result.contributions["weather"]), Decimal("0"))
+
+        weather_row = DailyWeather.objects.get(date=target_date, region="seoul")
+        comment = generate_comment(result.contributions, weather_row)
+        action = generate_action(result.contributions, weather_row)
+
+        self.assertIn("흐린", comment)
+        self.assertNotIn("더운", comment)
+        self.assertIn("기분 전환", action)
+        self.assertIn("흐린", result.explanation)
+        self.assertNotIn("더운", result.explanation)
+
+    @patch("weather.services.get_weather_provider")
+    def test_hot_only_case_blames_heat_not_cloud(self, mock_get_provider):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("no network in tests")
+        target_date = date(2026, 8, 12)
+        DailyWeather.objects.create(
+            date=target_date,
+            region="seoul",
+            cloud_cover_percent=Decimal("5.00"),  # 거의 맑음
+            temperature_avg=Decimal("35.00"),  # 폭염
+            precipitation_mm=Decimal("0.00"),
+            source="cached",
+        )
+
+        result = calculate_prediction_for_date(self.user, target_date)
+        self.assertLess(Decimal(result.contributions["weather"]), Decimal("0"))
+
+        weather_row = DailyWeather.objects.get(date=target_date, region="seoul")
+        comment = generate_comment(result.contributions, weather_row)
+        action = generate_action(result.contributions, weather_row)
+
+        self.assertIn("더운", comment)
+        self.assertNotIn("흐린", comment)
+        self.assertIn("물", action)
+        self.assertIn("더운", result.explanation)
+        self.assertNotIn("흐린", result.explanation)
+
+    @patch("weather.services.get_weather_provider")
+    def test_both_bad_case_blames_the_worse_subfactor(self, mock_get_provider):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("no network in tests")
+        target_date = date(2026, 8, 13)
+        DailyWeather.objects.create(
+            date=target_date,
+            region="seoul",
+            cloud_cover_percent=Decimal("80.00"),  # cloud_score=20 (더 나쁨)
+            temperature_avg=Decimal("33.00"),  # temp_comfort_score=40
+            precipitation_mm=Decimal("0.00"),
+            source="cached",
+        )
+
+        result = calculate_prediction_for_date(self.user, target_date)
+        self.assertLess(Decimal(result.contributions["weather"]), Decimal("0"))
+
+        weather_row = DailyWeather.objects.get(date=target_date, region="seoul")
+        comment = generate_comment(result.contributions, weather_row)
+
+        # cloud_score(20) < temp_comfort_score(40) -> 더 나쁜 쪽인 "흐림"이 원인으로 지목돼야 함
+        self.assertIn("흐린", comment)
 
 
 class GetOrCalculateAndRecalculateTests(TestCase):

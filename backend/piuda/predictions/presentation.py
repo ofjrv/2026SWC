@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+from . import features
+
 NEGLIGIBLE_CONTRIBUTION_THRESHOLD = Decimal("1")  # 이 %미만은 "거의 영향 없음"으로 취급
 STRONG_CONTRIBUTION_THRESHOLD = Decimal("30")  # 이 %이상은 "영향 큼"으로 취급
 
@@ -98,10 +100,13 @@ def generate_comment(contributions: dict, weather=None) -> str:
     dominant_factor = _dominant_negative_factor(contributions)
 
     if dominant_factor == "weather":
-        if _is_rainy(weather):
+        subfactor = features.classify_weather_subfactor(weather)
+        if subfactor == "rain":
             return "비 소식 때문에 기분이 살짝 가라앉을 수 있어요."
-        if _is_hot(weather):
+        if subfactor == "hot":
             return "더운 날씨 때문에 컨디션이 처질 수 있어요."
+        if subfactor == "cold":
+            return "쌀쌀한 날씨 때문에 몸이 움츠러들 수 있어요."
         return "흐린 날씨 영향으로 기분이 다소 가라앉을 수 있어요."
 
     if dominant_factor == "schedule":
@@ -124,10 +129,13 @@ def generate_action(contributions: dict, weather=None) -> str:
     dominant_factor = _dominant_negative_factor(contributions)
 
     if dominant_factor == "weather":
-        if _is_rainy(weather):
+        subfactor = features.classify_weather_subfactor(weather)
+        if subfactor == "rain":
             return "따뜻한 차 한 잔은 어때요"
-        if _is_hot(weather):
+        if subfactor == "hot":
             return "물 자주 마시는 거 잊지 마세요"
+        if subfactor == "cold":
+            return "따뜻하게 챙겨 입는 거 잊지 마세요"
         return "잠깐이라도 기분 전환할 시간을 가져보는 건 어때요"
 
     if dominant_factor == "schedule":
