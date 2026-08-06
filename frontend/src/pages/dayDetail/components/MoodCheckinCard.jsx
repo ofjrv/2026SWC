@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MOOD_COLORS } from "../../../api/mockData";
 import { saveCheckin } from "../../../api/checkins";
+import VoiceRecorder from "./VoiceRecorder";
 
 const MoodCheckinCard = ({ date, initialCheckin, onSaved }) => {
   const navigate = useNavigate();
@@ -9,18 +10,26 @@ const MoodCheckinCard = ({ date, initialCheckin, onSaved }) => {
   const [energy, setEnergy] = useState(initialCheckin?.energy ?? 3);
   const [sleepHours, setSleepHours] = useState(initialCheckin?.sleepHours ?? 7);
   const [voiceNote, setVoiceNote] = useState(initialCheckin?.voiceNote ?? "");
-  const [isRecording, setIsRecording] = useState(false);
+  const [isRecorderOpen, setIsRecorderOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const handleVoiceClick = () => {
-    // 실제 음성 녹음/STT 연동 전 임시 처리
-    setIsRecording((prev) => !prev);
+  const handleVoiceUploaded = (result) => {
+    setVoiceNote(result.transcript || "음성 기록이 저장됐어요");
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (moodIndex === null) return;
-    const result = saveCheckin(date, { moodIndex, energy, sleepHours, voiceNote });
-    onSaved && onSaved(result);
-    navigate("/calendar");
+    setSaving(true);
+    try {
+      const result = await saveCheckin(date, { moodIndex, energy, sleepHours });
+      onSaved && onSaved(result);
+      navigate("/calendar");
+    } catch (error) {
+      console.error("체크인 저장 실패:", error);
+      alert("체크인 저장에 실패했어요. 다시 시도해주세요.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -71,19 +80,26 @@ const MoodCheckinCard = ({ date, initialCheckin, onSaved }) => {
         </div>
       </div>
 
-      <button className={`voice-note-btn ${isRecording ? "recording" : ""}`} onClick={handleVoiceClick}>
+      <button className="voice-note-btn" onClick={() => setIsRecorderOpen(true)}>
         <span className="voice-icon">✎</span>
         <div>
           <div className="voice-title">음성 기록</div>
           <div className="voice-subtitle">
-            {voiceNote ? voiceNote : isRecording ? "녹음 중..." : "오늘 하루를 음성으로 짧게 남겨주세요"}
+            {voiceNote || "오늘 하루를 음성으로 짧게 남겨주세요"}
           </div>
         </div>
       </button>
 
-      <button className="save-btn" onClick={handleSave} disabled={moodIndex === null}>
-        체크인 저장
+      <button className="save-btn" onClick={handleSave} disabled={moodIndex === null || saving}>
+        {saving ? "저장 중..." : "체크인 저장"}
       </button>
+
+      {isRecorderOpen && (
+        <VoiceRecorder
+          onClose={() => setIsRecorderOpen(false)}
+          onUploaded={handleVoiceUploaded}
+        />
+      )}
     </section>
   );
 };

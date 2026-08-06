@@ -1,20 +1,67 @@
-// src/api/checkins.js
-// 실제 기분 체크인 저장/조회
+// api/checkins.js
+//
+// GET    /api/checkins/?start_date=&end_date=   -> 목록 조회
+// POST   /api/checkins/                          -> 생성 (오늘 날짜로 자동 지정)
+//          body: { mood_level, energy_level, sleep_hours }
+// GET    /api/checkins/{date}/                    -> 단건 조회
+// PATCH  /api/checkins/{date}/                     -> 수정
+//
+// mood_level: 5=매우 좋음, 1=매우 안좋음 (백엔드 확정)
+// 화면 moodIndex는 0=긍정~4=부정이므로 변환식: mood_level = 5 - moodIndex
 
-import { dateKey, readStore, writeStore } from "./mockData";
+import { apiFetch } from "./client";
 
-const CHECKINS_KEY = "moodapp_checkins";
+function moodIndexToLevel(moodIndex) {
+  return 5 - moodIndex;
+}
 
-export const getCheckin = (date) => {
-  const store = readStore(CHECKINS_KEY);
-  return store[dateKey(date)] || null;
-};
+function moodLevelToIndex(moodLevel) {
+  return 5 - moodLevel;
+}
 
-export const getAllCheckins = () => readStore(CHECKINS_KEY);
+function toDateStr(date) {
+  return date instanceof Date ? date.toISOString().slice(0, 10) : date;
+}
 
-export const saveCheckin = (date, checkin) => {
-  const store = readStore(CHECKINS_KEY);
-  store[dateKey(date)] = { ...checkin, updatedAt: new Date().toISOString() };
-  writeStore(CHECKINS_KEY, store);
-  return store[dateKey(date)];
-};
+export async function getCheckin(date) {
+  try {
+    const data = await apiFetch(`/api/checkins/${toDateStr(date)}/`);
+    return {
+      moodIndex: moodLevelToIndex(data.mood_level),
+      energy: data.energy_level,
+      sleepHours: Number(data.sleep_hours),
+    };
+  } catch (error) {
+    return null;
+  }
+}
+
+export async function getCheckinsInRange(startDate, endDate) {
+  const data = await apiFetch(
+    `/api/checkins/?start_date=${toDateStr(startDate)}&end_date=${toDateStr(endDate)}`
+  );
+  const result = {};
+  data.forEach((entry) => {
+    result[entry.date] = { moodIndex: moodLevelToIndex(entry.mood_level) };
+  });
+  return result;
+}
+
+export async function saveCheckin(date, data) {
+  const body = JSON.stringify({
+    mood_level: moodIndexToLevel(data.moodIndex),
+    energy_level: data.energy,
+    sleep_hours: data.sleepHours,
+  });
+
+  try {
+    const result = await apiFetch(`/api/checkins/`, { method: "POST", body });
+    return { moodIndex: moodLevelToIndex(result.mood_level) };
+  } catch (error) {
+    const result = await apiFetch(`/api/checkins/${toDateStr(date)}/`, {
+      method: "PATCH",
+      body,
+    });
+    return { moodIndex: moodLevelToIndex(result.mood_level) };
+  }
+}

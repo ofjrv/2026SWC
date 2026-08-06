@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import EmotionPredictionCard from "./components/EmotionPredictionCard";
 import MoodCheckinCard from "./components/MoodCheckinCard";
@@ -15,13 +15,46 @@ const DayDetail = () => {
   const { date: dateParam } = useParams();
   const date = useMemo(() => (dateParam ? new Date(dateParam) : new Date()), [dateParam]);
 
-  const [prediction] = useState(() => getPrediction(date));
-  const [checkin, setCheckin] = useState(() => getCheckin(date));
-  const [schedules, setSchedules] = useState(() => getSchedules(date));
+  const [prediction, setPrediction] = useState(undefined);
+  const [checkin, setCheckin] = useState(undefined);
+  const [schedules, setSchedules] = useState([]);
 
-  const handleAddSchedule = (text) => {
-    const updated = addSchedule(date, text);
-    setSchedules(updated);
+  useEffect(() => {
+    let ignore = false;
+
+    getPrediction(date)
+      .then((result) => {
+        if (!ignore) setPrediction(result);
+      })
+      .catch(() => {
+        if (!ignore) setPrediction(null);
+      });
+
+    getCheckin(date).then((result) => {
+      if (!ignore) setCheckin(result);
+    });
+
+    getSchedules(date)
+      .then((result) => {
+        if (!ignore) setSchedules(result);
+      })
+      .catch((error) => {
+        console.error("일정 조회 실패:", error);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [date]);
+
+  const handleAddSchedule = async (text) => {
+    try {
+      const updated = await addSchedule(date, text);
+      setSchedules(updated);
+    } catch (error) {
+      console.error("일정 추가 실패:", error);
+      alert("일정 추가에 실패했어요. 다시 시도해주세요.");
+    }
   };
 
   return (

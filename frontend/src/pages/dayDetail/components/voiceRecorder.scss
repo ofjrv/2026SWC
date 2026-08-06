@@ -1,0 +1,96 @@
+.voice-recorder-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(75, 54, 33, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+}
+
+.voice-recorder {
+  width: 85%;
+  max-width: 320px;
+  background: #fcf8f2;
+  border-radius: 20px;
+  padding: 32px 24px;
+  box-sizing: border-box;
+  text-align: center;
+
+  .voice-recorder-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #4b3621;
+    margin: 0 0 8px;
+  }
+
+  .voice-recorder-subtitle {
+    font-size: 13px;
+    color: #8a7d5c;
+    margin: 0 0 24px;
+  }
+
+  .voice-recorder-error {
+    font-size: 13px;
+    color: #cd5c5c;
+    margin: 0 0 16px;
+  }
+
+  .voice-recorder-timer {
+    font-size: 32px;
+    font-weight: 700;
+    color: #4b3621;
+    margin-bottom: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .voice-recorder-progress {
+    width: 100%;
+    height: 6px;
+    background: #ece5cf;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 24px;
+
+    .voice-recorder-progress-bar {
+      height: 100%;
+      background: #cd5c5c;
+      transition: width 1s linear;
+    }
+  }
+
+  .voice-recorder-start-btn {
+    width: 100%;
+    border: none;
+    border-radius: 14px;
+    background: #4b3621;
+    color: #fcf8f2;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 14px 24px;
+    cursor: pointer;
+    margin-bottom: 12px;
+  }
+
+  .voice-recorder-stop-btn {
+    width: 100%;
+    border: none;
+    border-radius: 14px;
+    background: #cd5c5c;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 14px 24px;
+    cursor: pointer;
+  }
+
+  .voice-recorder-cancel-btn {
+    width: 100%;
+    border: none;
+    background: none;
+    color: #8a7d5c;
+    font-size: 14px;
+    padding: 10px;
+    cursor: pointer;
+  }
+}

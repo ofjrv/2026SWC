@@ -113,7 +113,7 @@ function Signup() {
     agreements.terms; // 필수 약관 동의까지 체크되어야 함
   // ---------------------------------
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!isFormValid) {
@@ -128,10 +128,55 @@ function Signup() {
       return;
     }
 
-    const birthdate = `${birthYear}.${pad2(birthMonth)}.${pad2(birthDay)}`;
-    console.log({ ...formData, birthdate, ...agreements });
-    // TODO: 가입하기 완료 시 동작 (예: 설문 페이지 이동)
-    navigate("/survey");
+    try {
+      const signupResponse = await fetch("http://localhost:8000/api/accounts/signup/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+          nickname: formData.name, 
+          birth_year : birthYear,
+          birth_month : birthMonth,
+          birth_day : birthDay,
+        }),
+      });
+
+      if (!signupResponse.ok) {
+        const errorData = await signupResponse.json();
+        console.error("회원가입 실패:", errorData);
+        alert("회원가입에 실패했어요. 입력값을 다시 확인해주세요.");
+        return;
+      }
+
+      const loginResponse = await fetch("http://localhost:8000/api/accounts/login/",{
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({
+          email:formData.email,
+          password:formData.password,
+        }),
+      }); 
+
+      if(!loginResponse.ok){
+        alert("가입은 완료됐지만 자동 로그인에 실패했어요. 로그인 화면에서 다시 로그인해주세요.");
+        navigate("/login");
+        return;
+      }
+    
+
+      const loginData = await loginResponse.json();
+      localStorage.setItem("accessToken",loginData.access);
+      localStorage.setItem("refreshToken",loginData.refresh);
+
+      // TODO: 백엔드에 birthdate 저장 필드가 생기면 여기서 같이 전송하도록 수정
+      navigate("/survey");
+    } catch (error) {
+      console.error("서버 연결 실패:", error);
+      alert("서버에 연결할 수 없어요. 백엔드 서버가 켜져 있는지 확인해주세요.");
+    }
   };
 
   return (

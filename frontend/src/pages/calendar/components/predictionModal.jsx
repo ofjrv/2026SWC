@@ -1,52 +1,81 @@
-import React, { useState } from "react";
-import { MOOD_COLORS, isSameDay } from "../../../api/mockData";
+import React, { useEffect, useState } from "react";
 import { getPrediction, generatePrediction } from "../../../api/prediction";
+import { getSchedules } from "../../../api/schedules";
+import { MOOD_COLORS } from "../../../api/mockData";
 import "./predictionModal.scss";
 
-const formatDateTitle = (date) => {
-  const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
-  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${weekdays[date.getDay()]}요일`;
-};
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+function formatKoreanDate(date) {
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${WEEKDAYS[date.getDay()]}요일`;
+}
 
 const PredictionModal = ({ date, onClose, onChange, onGoRecord }) => {
-  const [prediction, setPrediction] = useState(() => getPrediction(date));
+  const [prediction, setPrediction] = useState(undefined);
+  const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const today = new Date();
-  const isToday = isSameDay(date, today);
+  useEffect(() => {
+    let ignore = false;
+    setPrediction(undefined);
+    setSchedules([]);
+
+    getPrediction(date)
+      .then((result) => {
+        if (!ignore) setPrediction(result);
+      })
+      .catch(() => {
+        if (!ignore) setPrediction(null);
+      });
+
+    getSchedules(date)
+      .then((result) => {
+        if (!ignore) setSchedules(result);
+      })
+      .catch((error) => {
+        console.error("일정 조회 실패:", error);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [date]);
 
   const handleGenerate = async () => {
     setLoading(true);
-    // 실제로는 서버 예측 API 호출로 대체될 부분
-    await new Promise((r) => setTimeout(r, 400));
-    const result = generatePrediction(date);
-    setPrediction(result);
-    setLoading(false);
-    onChange && onChange();
+    try {
+      const result = await generatePrediction(date);
+      setPrediction(result);
+      onChange && onChange();
+    } catch (error) {
+      console.error("예측 생성 실패:", error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="prediction-modal-backdrop" onClick={onClose}>
       <div className="prediction-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <span>{formatDateTitle(date)}</span>
-          <button className="close-btn" onClick={onClose} aria-label="닫기">
-            ×
+          <span>{formatKoreanDate(date)}</span>
+          <button type="button" className="close-btn" onClick={onClose} aria-label="닫기">
+            ✕
           </button>
         </div>
 
-        {!prediction && (
+        {prediction === undefined && (
           <div className="empty-state">
-            <p>
-              {isToday
-                ? "이 날짜의 예측이 아직 없어요"
-                : "이 날짜엔 생성된 예측이 없어요"}
-            </p>
-            {isToday && (
-              <button className="generate-btn" onClick={handleGenerate} disabled={loading}>
-                {loading ? "예측 생성 중..." : "예측 생성하기"}
-              </button>
-            )}
+            <p>불러오는 중...</p>
+          </div>
+        )}
+
+        {prediction === null && (
+          <div className="empty-state">
+            <p>이 날짜의 예측이 아직 없어요</p>
+            <button className="generate-btn" onClick={handleGenerate} disabled={loading}>
+              {loading ? "예측 생성 중..." : "예측 생성하기"}
+            </button>
           </div>
         )}
 
@@ -96,9 +125,22 @@ const PredictionModal = ({ date, onClose, onChange, onGoRecord }) => {
               </div>
             </div>
 
+            <p className="section-title">일정</p>
+            {schedules.length === 0 ? (
+              <p className="schedule-empty">등록된 일정이 없어요</p>
+            ) : (
+              <ul className="schedule-list">
+                {schedules.map((title, idx) => (
+                  <li key={idx}>{title}</li>
+                ))}
+              </ul>
+            )}
+
             <p className="prediction-message">{prediction.message}</p>
 
-            <p className="suggestion-text">{prediction.suggestion}</p>
+            <button className="suggestion-text" onClick={onGoRecord}>
+              {prediction.suggestion}
+            </button>
           </div>
         )}
       </div>
