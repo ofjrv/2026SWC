@@ -7,6 +7,7 @@
 // GET    /api/schedules/{id}/                     -> 상세 조회
 // PATCH  /api/schedules/{id}/                     -> 수정
 // DELETE /api/schedules/{id}/                     -> 삭제
+// GET    /api/schedules/oauth/google/connect/     -> 구글 캘린더 연동 시작 (JSON { url })
 //
 // 참고: start_at/end_at은 날짜+시간(datetime) 필드입니다.
 // 지금 화면(ScheduleCard)엔 시간 입력 UI가 없어서, 일단 "종일"(00:00~23:59)로 고정해서 보냅니다.
@@ -39,4 +40,13 @@ export async function addSchedule(date, text) {
   });
 
   return getSchedules(date);
+}
+
+// 구글 캘린더 연동 인증 URL을 받아온다. 리다이렉트(302)가 아니라 JSON 응답이므로,
+// 받은 url로 이동시키는 건 호출부(버튼 클릭 핸들러)에서 window.location.href로 처리한다.
+// (window.location.href로 직접 이 엔드포인트를 호출하면 Authorization 헤더를 실을 수 없어서
+// 인증이 안 된 요청으로 막히기 때문에, fetch로 먼저 호출해 url만 꺼내온다.)
+export async function getGoogleConnectUrl() {
+  const data = await apiFetch(`/api/schedules/oauth/google/connect/`);
+  return data?.url ?? null;
 }

@@ -176,14 +176,16 @@ class GoogleOAuthConnectCallbackTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     @patch("schedules.oauth.build_authorization_url")
-    def test_connect_redirects_to_google(self, mock_build_url):
+    def test_connect_returns_authorization_url_as_json(self, mock_build_url):
+        # 프론트가 window.location.href로 직접 호출하지 않고 fetch(Authorization 헤더 포함)로
+        # 부르므로, 302 리다이렉트가 아니라 JSON { "url": ... }으로 응답해야 한다.
         mock_build_url.return_value = "https://accounts.google.com/fake-consent-url"
         self.client.credentials(**auth_headers_for(self.user))
 
         response = self.client.get(self.connect_url)
 
-        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
-        self.assertEqual(response.url, "https://accounts.google.com/fake-consent-url")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["url"], "https://accounts.google.com/fake-consent-url")
 
     def test_callback_missing_code_redirects_with_failure_flag(self):
         response = self.client.get(self.callback_url)
