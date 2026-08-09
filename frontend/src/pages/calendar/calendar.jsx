@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import PredictionModal from "./components/predictionModal";
 import { MOOD_COLORS, dateKey, isSameDay } from "../../api/mockData";
 import { getCheckinsInRange } from "../../api/checkins";
@@ -30,12 +30,12 @@ const buildMonthGrid = (year, month) => {
 
 const Calendar = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const today = useMemo(() => new Date(), []);
   const [viewDate, setViewDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDate, setSelectedDate] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
-  // 예측/체크인 데이터를 미리 다 불러와서 { [dateStr]: { moodIndex } } 형태로 저장
   const [predictionsMap, setPredictionsMap] = useState({});
   const [checkinsMap, setCheckinsMap] = useState({});
   const [loading, setLoading] = useState(true);
@@ -43,6 +43,22 @@ const Calendar = () => {
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
   const cells = useMemo(() => buildMonthGrid(year, month), [year, month]);
+
+  // 구글 캘린더 연동 완료 후 돌아왔을 때 처리
+  useEffect(() => {
+    const googleConnected = searchParams.get("google_connected");
+    if (googleConnected === "1") {
+      alert("구글 캘린더 연동이 완료됐어요!");
+    } else if (googleConnected === "0") {
+      alert("구글 캘린더 연동에 실패했어요. 다시 시도해주세요.");
+    }
+
+    if (googleConnected !== null) {
+      searchParams.delete("google_connected");
+      setSearchParams(searchParams, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -52,7 +68,7 @@ const Calendar = () => {
     const monthEnd = new Date(year, month + 1, 0);
 
     Promise.all([
-      getMonthlyPredictions(year, month + 1), // 백엔드 month는 1~12
+      getMonthlyPredictions(year, month + 1),
       getCheckinsInRange(monthStart, monthEnd),
     ])
       .then(([predictions, checkins]) => {
@@ -85,7 +101,6 @@ const Calendar = () => {
 
   const getCellColor = (date) => {
     const key = dateKey(date);
-    // 실제 기록(체크인)이 있으면 그걸 우선, 없으면 예측값 사용
     const checkin = checkinsMap[key];
     if (checkin) return MOOD_COLORS[checkin.moodIndex].color;
 

@@ -5,7 +5,7 @@ import MoodCheckinCard from "./components/MoodCheckinCard";
 import ScheduleCard from "./components/ScheduleCard";
 import { getPrediction } from "../../api/prediction";
 import { getCheckin } from "../../api/checkins";
-import { getSchedules, addSchedule } from "../../api/schedules";
+import { getSchedules, addSchedule, updateSchedule, deleteSchedule } from "../../api/schedules";
 import "./dayDetail.scss";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -57,10 +57,30 @@ const DayDetail = () => {
     }
   };
 
+    const handleUpdateSchedule = async (id, newTitle) => {
+    try {
+      const updated = await updateSchedule(date, id, newTitle);
+      setSchedules(updated);
+    } catch (error) {
+      console.error("일정 수정 실패:", error);
+      alert("일정 수정에 실패했어요. 다시 시도해주세요.");
+    }
+  };
+
+  const handleDeleteSchedule = async (id) => {
+    try {
+      const updated = await deleteSchedule(date, id);
+      setSchedules(updated);
+    } catch (error) {
+      console.error("일정 삭제 실패:", error);
+      alert("일정 삭제에 실패했어요. 다시 시도해주세요.");
+    }
+  };
+
   return (
     <div className="day-detail-page">
       <header className="day-detail-header">
-        <button className="back-btn" onClick={() => navigate(-1)} aria-label="뒤로가기">
+        <button className="back-btn" onClick={() => navigate("/calendar")} aria-label="뒤로가기">
           ‹
         </button>
         <h1>
@@ -72,7 +92,12 @@ const DayDetail = () => {
 
       <MoodCheckinCard date={date} initialCheckin={checkin} onSaved={setCheckin} />
 
-      <ScheduleCard schedules={schedules} onAdd={handleAddSchedule} />
+      <ScheduleCard
+      schedules={schedules}
+      onAdd={handleAddSchedule}
+      onUpdate={handleUpdateSchedule}
+      onDelete={handleDeleteSchedule}
+      />
     </div>
   );
 };
