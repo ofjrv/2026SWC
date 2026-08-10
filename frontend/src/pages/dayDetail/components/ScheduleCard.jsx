@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import { getGoogleConnectUrl } from "../../../api/schedules";
 
-const ScheduleCard = ({ schedules, onAdd }) => {
+const ScheduleCard = ({ schedules, onAdd, onUpdate, onDelete }) => {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   const [connecting, setConnecting] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editingText, setEditingText] = useState("");
 
   const handleAdd = () => {
     if (!text.trim()) return;
@@ -17,7 +19,6 @@ const ScheduleCard = ({ schedules, onAdd }) => {
     setConnecting(true);
     try {
       const url = await getGoogleConnectUrl();
-      // url이 null이면 apiFetch가 401(토큰 만료)을 감지해 이미 로그인 페이지로 보낸 상태
       if (url) {
         window.location.href = url;
       }
@@ -26,6 +27,28 @@ const ScheduleCard = ({ schedules, onAdd }) => {
       alert("구글 캘린더 연동에 실패했어요. 잠시 후 다시 시도해주세요.");
     } finally {
       setConnecting(false);
+    }
+  };
+
+  const startEdit = (schedule) => {
+    setEditingId(schedule.id);
+    setEditingText(schedule.title);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditingText("");
+  };
+
+  const saveEdit = () => {
+    if (!editingText.trim()) return;
+    onUpdate && onUpdate(editingId, editingText.trim());
+    cancelEdit();
+  };
+
+  const handleDelete = (id) => {
+    if (window.confirm("이 일정을 삭제할까요?")) {
+      onDelete && onDelete(id);
     }
   };
 
@@ -45,8 +68,36 @@ const ScheduleCard = ({ schedules, onAdd }) => {
 
       {schedules.length > 0 && (
         <ul className="schedule-list">
-          {schedules.map((s, i) => (
-            <li key={i}>{s}</li>
+          {schedules.map((s) => (
+            <li key={s.id} className="schedule-item">
+              {editingId === s.id ? (
+                <div className="edit-schedule-row">
+                  <input
+                    autoFocus
+                    value={editingText}
+                    onChange={(e) => setEditingText(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && saveEdit()}
+                  />
+                  <button onClick={saveEdit}>저장</button>
+                  <button onClick={cancelEdit}>취소</button>
+                </div>
+              ) : (
+                <div className="schedule-item-row">
+                  <span className="schedule-title">{s.title}</span>
+                  {s.source === "manual" && (
+                    <div className="schedule-item-actions">
+                      <button onClick={() => startEdit(s)} aria-label="수정">
+                        ✎
+                      </button>
+                      <button onClick={() => handleDelete(s.id)} aria-label="삭제">
+                        🗑
+                      </button>
+                    </div>
+                  )}
+                  {s.source === "google" && <span className="schedule-source-badge">구글</span>}
+                </div>
+              )}
+            </li>
           ))}
         </ul>
       )}

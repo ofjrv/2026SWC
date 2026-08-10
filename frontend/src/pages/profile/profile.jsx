@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getProfile, updateProfile } from "../../api/profile";
+import { getModelStatus, retrainModel } from "../../api/mlModel";
 import { logout } from "../../api/auth";
 import "./profile.scss";
 
@@ -16,27 +17,32 @@ const Profile = () => {
 
   const [user, setUser] = useState(null);
   const [sensitivity, setSensitivity] = useState({ schedule: 0, social: 0, weather: 0, sleep: 0 });
+  const [modelState, setModelState] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [retraining, setRetraining] = useState(false);
 
   useEffect(() => {
     let ignore = false;
-    getProfile()
-      .then((data) => {
+
+    Promise.all([getProfile(), getModelStatus()])
+      .then(([profileData, modelData]) => {
         if (ignore) return;
-        setUser({ email: data.email, nickname: data.nickname });
+        setUser({ email: profileData.email, nickname: profileData.nickname });
         setSensitivity({
-          schedule: Number(data.weight_schedule),
-          social: Number(data.weight_stranger),
-          weather: Number(data.weight_weather),
-          sleep: data.sleep_hours_baseline !== null ? Number(data.sleep_hours_baseline) : 7,
+          schedule: Number(profileData.weight_schedule),
+          social: Number(profileData.weight_stranger),
+          weather: Number(profileData.weight_weather),
+          sleep: profileData.sleep_hours_baseline !== null ? Number(profileData.sleep_hours_baseline) : 7,
         });
+        setModelState(modelData);
         setLoading(false);
       })
       .catch((error) => {
         console.error("프로필 조회 실패:", error);
         if (!ignore) setLoading(false);
       });
+
     return () => {
       ignore = true;
     };
@@ -55,6 +61,20 @@ const Profile = () => {
       alert("저장에 실패했어요. 다시 시도해주세요.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleRetrain = async () => {
+    setRetraining(true);
+    try {
+      const result = await retrainModel();
+      setModelState(result);
+      alert("예측 모델이 다시 학습됐어요!");
+    } catch (error) {
+      console.error("재학습 실패:", error);
+      alert("재학습에 실패했어요. 다시 시도해주세요.");
+    } finally {
+      setRetraining(false);
     }
   };
 
@@ -99,6 +119,7 @@ const Profile = () => {
             </button>
           </div>
         </section>
+
         <section className="card sensitivity-card">
           <h2>민감도 가중치</h2>
           <p className="sensitivity-desc">각 요인이 당신을 지치게 하는 정도를 조절하세요.</p>
@@ -126,6 +147,30 @@ const Profile = () => {
             </div>
           ))}
         </section>
+
+        {modelState && (
+          <section className="card model-state-card">
+            <h2>내 예측 학습 상태</h2>
+            <p className="model-state-desc">
+              체크인 {modelState.checkins_used_count}개로 학습됐어요 (개인화{" "}
+              {Math.round(modelState.warm_ratio * 100)}%)
+            </p>
+            <div className="model-state-bar">
+              <div
+                className="model-state-bar-fill"
+                style={{ width: `${modelState.warm_ratio * 100}%` }}
+              />
+            </div>
+            {modelState.last_trained_at && (
+              <p className="model-state-date">
+                마지막 학습: {new Date(modelState.last_trained_at).toLocaleDateString("ko-KR")}
+              </p>
+            )}
+            <button className="retrain-btn" onClick={handleRetrain} disabled={retraining}>
+              {retraining ? "학습 중..." : "내 데이터로 다시 학습하기"}
+            </button>
+          </section>
+        )}
       </div>
     </div>
   );
