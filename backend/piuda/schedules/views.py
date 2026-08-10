@@ -90,7 +90,7 @@ class GoogleCallbackView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, *args, **kwargs):
-        frontend_url = settings.FRONTEND_BASE_URL.rstrip("/") + "/schedules"
+        frontend_url = settings.FRONTEND_BASE_URL.rstrip("/") + "/calendar"
 
         code = request.query_params.get("code")
         state = request.query_params.get("state")
@@ -115,6 +115,15 @@ class GoogleCallbackView(APIView):
             print("=" * 60)
             logger.exception("Google OAuth callback failed")
             return redirect(f"{frontend_url}?google_connected=0")
+
+        # 토큰 저장은 이미 성공했으므로, 최초 동기화가 실패해도 연동 자체는 성공으로 처리한다.
+        # (사용자는 이후 ScheduleSyncView(/sync/) 재호출로 복구 가능)
+        start_date = timezone.localdate()
+        end_date = start_date + timedelta(days=90)
+        try:
+            services.sync_google_schedules(user, start_date, end_date)
+        except (services.GoogleNotConnectedError, oauth.GoogleOAuthError):
+            logger.exception("Google Calendar 최초 동기화에 실패했습니다(연동 자체는 완료됨)")
 
         return redirect(f"{frontend_url}?google_connected=1")
 

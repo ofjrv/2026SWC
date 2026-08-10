@@ -14,7 +14,11 @@ class DailyQuerySerializer(serializers.Serializer):
 
 class MonthlyPredictionEntrySerializer(serializers.Serializer):
     date = serializers.DateField()
-    final_score = serializers.DecimalField(max_digits=5, decimal_places=2)
+    mood_level = serializers.CharField()
+    source = serializers.ChoiceField(choices=["checkin", "prediction"])
+    final_score = serializers.DecimalField(
+        max_digits=5, decimal_places=2, allow_null=True, required=False
+    )
 
 
 class DailyPredictionSerializer(serializers.ModelSerializer):

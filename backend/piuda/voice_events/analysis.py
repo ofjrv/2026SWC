@@ -8,6 +8,11 @@ from pathlib import Path
 from django.conf import settings
 
 
+class AudioProcessingError(Exception):
+    """업로드된 오디오를 디코딩/변환할 수 없을 때(예: webm인데 ffmpeg 미설치, 파일 손상).
+    500이 아니라 400으로 응답해야 하므로 뷰가 이 예외를 별도로 잡아 처리한다."""
+
+
 @dataclass
 class VoiceFeatures:
     pitch_mean: float
@@ -54,14 +59,17 @@ class WhisperLibrosaAnalyzer(EmotionAnalyzer):
         import librosa
         import numpy as np
 
-        y, sr = librosa.load(audio_path, sr=None)
+        with _convert_to_wav(audio_path) as wav_path:
+            y, sr = librosa.load(wav_path, sr=None)
 
         pitches, magnitudes = librosa.piptrack(y=y, sr=sr)
         voiced_pitches = pitches[magnitudes > np.median(magnitudes)]
         pitch_mean = float(np.mean(voiced_pitches)) if voiced_pitches.size else 0.0
 
         tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-        speech_rate = float(tempo)
+        # librosa 0.10+에서 beat_track의 tempo는 스칼라가 아니라 (1,) 배열을 반환하므로
+        # float(tempo)가 TypeError를 던진다. .item()은 스칼라/배열 둘 다 안전하게 처리한다.
+        speech_rate = float(np.asarray(tempo).item())
 
         energy_mean = float(np.mean(librosa.feature.rms(y=y)))
 
@@ -91,7 +99,45 @@ def _ensure_local_path(audio_file):
         tmp.close()
         yield tmp.name
     finally:
-        os.unlink(tmp.name)
+        _unlink_best_effort(tmp.name)
+
+
+@contextmanager
+def _convert_to_wav(audio_path: str):
+    """librosa/soundfile가 직접 열지 못하는 포맷(webm 등)을 pydub(ffmpeg)로 16kHz mono wav로
+    변환한 임시 파일 경로를 내어준다. pydub/ffmpeg 부재나 디코딩 실패는 AudioProcessingError로
+    통일해서 뷰가 500 대신 400을 반환하게 한다. 변환용 임시 파일은 사용 후 반드시 삭제한다."""
+    from pydub import AudioSegment
+    from pydub.exceptions import CouldntDecodeError
+
+    try:
+        audio_segment = AudioSegment.from_file(audio_path)
+    except (CouldntDecodeError, OSError) as exc:
+        raise AudioProcessingError(
+            "오디오 파일을 처리할 수 없습니다. 지원 포맷을 확인해주세요."
+        ) from exc
+
+    audio_segment = audio_segment.set_frame_rate(16000).set_channels(1)
+
+    tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+    tmp.close()
+    try:
+        audio_segment.export(tmp.name, format="wav")
+        yield tmp.name
+    finally:
+        _unlink_best_effort(tmp.name)
+
+
+def _unlink_best_effort(path: str) -> None:
+    """임시 파일 삭제는 best-effort로 처리한다. pydub은 ffprobe/ffmpeg 탐색에 실패하면(바이너리 미설치)
+    원본 파일에 대해 자신이 연 파일 핸들을 닫지 않고 예외를 던지는 버그가 있는데(mediainfo_json이
+    Popen 실패로 file.close() 이전에 예외를 냄), Windows에서는 그 핸들이 열려 있는 동안 같은 경로를
+    unlink하면 PermissionError가 나서 원래 던지려던 AudioProcessingError(400)를 덮어써버린다.
+    임시 파일 삭제 실패는 OS 임시 디렉터리 정리에 맡기고, 실제 분석 에러를 그대로 전달한다."""
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
 
 
 _whisper_model = None

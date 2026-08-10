@@ -65,6 +65,46 @@ class IntensityComputationTests(TestCase):
         self.assertEqual(high, 100.0)
 
 
+class FeatureExtractionTests(TestCase):
+    """librosa 0.10+에서 beat_track()의 tempo가 스칼라가 아니라 (1,) 배열로 반환되면서
+    float(tempo)가 TypeError("only 0-dimensional arrays can be converted to Python scalars")를
+    던지던 회귀 버그 검증. 무음 오디오는 beat_track이 조기 종료돼 tempo가 plain float으로
+    나와 버그를 재현하지 못하므로, 랜덤 노이즈로 실제 배열 반환 경로를 태운다."""
+
+    def _write_noise_wav(self):
+        import struct
+        import tempfile
+        import wave
+
+        import numpy as np
+
+        rng = np.random.default_rng(seed=0)
+        samples = (rng.standard_normal(16000) * 3000).astype(np.int16)
+
+        tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+        with wave.open(tmp.name, "wb") as wav_file:
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(16000)
+            wav_file.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+        return tmp.name
+
+    def test_extract_features_handles_array_shaped_tempo_without_raising(self):
+        import os
+
+        analyzer = WhisperLibrosaAnalyzer(whisper_model=MagicMock())
+        wav_path = self._write_noise_wav()
+
+        try:
+            features = analyzer._extract_features(wav_path)
+        finally:
+            os.unlink(wav_path)
+
+        self.assertIsInstance(features.speech_rate, float)
+        self.assertIsInstance(features.pitch_mean, float)
+        self.assertIsInstance(features.energy_mean, float)
+
+
 class VoiceEventUploadTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(
@@ -215,6 +255,70 @@ class VoiceEventRecalculationPolicyTests(APITestCase):
         updated = DailyPrediction.objects.get(user=self.user, date=tomorrow)
         # voice_event의 감쇠 offset이 반영돼 값이 갱신됐어야 한다
         self.assertNotEqual(updated.final_score, Decimal("11.11"))
+
+
+class WebmUploadConversionTests(APITestCase):
+    """webm 등 librosa/soundfile가 직접 못 여는 포맷을 pydub으로 16kHz mono wav 변환 후
+    librosa에 넘기는 경로 검증. 로컬 CI 환경에 ffmpeg이 없으므로 pydub의 webm 디코딩
+    (AudioSegment.from_file) 자체는 모킹하고, 그 이후(리샘플링/wav export/librosa 분석)는
+    실제 코드를 그대로 태운다. faster-whisper 모델 로딩은 무거워서 whisper_model만 목업으로 감싼
+    실제 WhisperLibrosaAnalyzer 인스턴스를 쓴다(services.get_analyzer만 모킹)."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="webm@piuda.com", password="sturdy-passw0rd", nickname="웹엠유저"
+        )
+        self.client.credentials(**auth_headers_for(self.user))
+        self.url = reverse("voice-event-list-create")
+
+    def _real_analyzer_with_mock_whisper(self):
+        mock_whisper = MagicMock()
+        mock_whisper.transcribe.return_value = ([], None)  # segments, info
+        return WhisperLibrosaAnalyzer(whisper_model=mock_whisper)
+
+    def _upload_webm(self):
+        webm_audio = SimpleUploadedFile(
+            "recording.webm", b"fake-webm-bytes-not-a-real-container", content_type="audio/webm"
+        )
+        return self.client.post(self.url, {"audio_file": webm_audio}, format="multipart")
+
+    @patch("voice_events.services.recalculate_for_dates")
+    @patch("voice_events.services.get_analyzer")
+    @patch("pydub.AudioSegment.from_file")
+    def test_webm_upload_is_converted_and_analyzed_successfully(
+        self, mock_from_file, mock_get_analyzer, mock_recalculate
+    ):
+        from pydub import AudioSegment
+
+        # ffmpeg이 실제로 webm을 디코딩했다고 가정(그 부분만 모킹). 이후 16kHz mono 변환 ->
+        # wav export -> librosa.load -> 피처 추출은 전부 실제 로직이 실행된다.
+        mock_from_file.return_value = AudioSegment.silent(duration=500, frame_rate=16000)
+        mock_get_analyzer.return_value = self._real_analyzer_with_mock_whisper()
+
+        response = self._upload_webm()
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        mock_from_file.assert_called_once()
+        event = VoiceEvent.objects.get()
+        self.assertIsNotNone(event.pitch_mean)
+        self.assertIsNotNone(event.speech_rate)
+        self.assertIsNotNone(event.energy_mean)
+
+    @patch("voice_events.services.recalculate_for_dates")
+    @patch("voice_events.services.get_analyzer")
+    @patch("pydub.AudioSegment.from_file")
+    def test_webm_upload_returns_400_when_ffmpeg_decoding_fails(
+        self, mock_from_file, mock_get_analyzer, mock_recalculate
+    ):
+        # 로컬에 ffmpeg/avconv가 없거나 파일이 손상된 경우 pydub이 던지는 실제 예외(FileNotFoundError)를 재현.
+        mock_from_file.side_effect = FileNotFoundError("[WinError 2] ffmpeg를 찾을 수 없습니다")
+        mock_get_analyzer.return_value = self._real_analyzer_with_mock_whisper()
+
+        response = self._upload_webm()
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("오디오 파일을 처리할 수 없습니다", response.data["error"]["message"])
+        self.assertEqual(VoiceEvent.objects.count(), 0)
 
 
 class VoiceEventListDetailTests(APITestCase):

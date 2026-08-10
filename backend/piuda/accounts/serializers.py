@@ -92,6 +92,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "weight_stranger",
             "weight_weather",
             "sleep_hours_baseline",
+            "self_diagnosis_completed",
         ]
         read_only_fields = ["email", "birth_date"]
 

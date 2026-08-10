@@ -5,6 +5,8 @@ from rest_framework import permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from checkins.models import CheckIn
+
 from . import presentation
 from .features import get_daily_weather_live, get_schedule_density_feature
 from .models import DailyPrediction
@@ -20,7 +22,10 @@ from .services import get_or_calculate_prediction
 class MonthlyPredictionView(APIView):
     """캘린더 메인 화면용. 예측은 사용자가 daily 화면에서 "예측하기"를 눌러야만 생성되므로,
     이 뷰는 절대 즉석 계산/저장을 하지 않고 이미 DailyPrediction으로 저장된 날짜만 반환한다.
-    아직 예측이 생성되지 않은 날짜는 응답 배열에서 아예 빠진다(플래그가 아니라 누락으로 표현)."""
+    아직 예측이 생성되지 않은 날짜는 응답 배열에서 아예 빠진다(플래그가 아니라 누락으로 표현).
+
+    과거 날짜 중 실제 체크인이 있는 날은 예측이 아니라 체크인의 실제 기분으로 표시해야 하므로,
+    날짜별 우선순위는 checkin > prediction > (둘 다 없으면) 응답에서 제외 순이다."""
 
     permission_classes = [permissions.IsAuthenticated]
 
@@ -34,11 +39,44 @@ class MonthlyPredictionView(APIView):
         start_date = date(year, month, 1)
         end_date = date(year, month, days_in_month)
 
-        predictions = DailyPrediction.objects.filter(
-            user=request.user, date__range=(start_date, end_date)
-        ).order_by("date")
+        predictions_by_date = {
+            prediction.date: prediction
+            for prediction in DailyPrediction.objects.filter(
+                user=request.user, date__range=(start_date, end_date)
+            )
+        }
+        checkins_by_date = {
+            checkin.date: checkin
+            for checkin in CheckIn.objects.filter(
+                user=request.user, date__range=(start_date, end_date)
+            )
+        }
 
-        return Response(MonthlyPredictionEntrySerializer(predictions, many=True).data)
+        entries = []
+        for day in sorted(set(predictions_by_date) | set(checkins_by_date)):
+            checkin = checkins_by_date.get(day)
+            if checkin is not None:
+                entries.append(
+                    {
+                        "date": day,
+                        "mood_level": presentation.checkin_mood_level_to_label(checkin.mood_level),
+                        "source": "checkin",
+                        "final_score": None,
+                    }
+                )
+                continue
+
+            prediction = predictions_by_date[day]
+            entries.append(
+                {
+                    "date": day,
+                    "mood_level": presentation.score_to_mood_level(prediction.final_score),
+                    "source": "prediction",
+                    "final_score": prediction.final_score,
+                }
+            )
+
+        return Response(MonthlyPredictionEntrySerializer(entries, many=True).data)
 
 
 class DailyPredictionView(APIView):
@@ -54,12 +92,22 @@ class DailyPredictionView(APIView):
         raw = DailyPredictionSerializer(prediction).data
         contributions = raw["contributions"]
         schedule_feature = get_schedule_density_feature(request.user, target_date)
+        checkin = CheckIn.objects.filter(user=request.user, date=target_date).first()
 
         return Response(
             {
                 # "오늘의 기분 예측" 카드가 그대로 사용하는 프론트 노출용 필드
                 "date": raw["date"],
                 "mood_level": presentation.score_to_mood_level(prediction.final_score),
+                # daily는 "예측 vs 실제 비교" 화면이라 monthly와 달리 체크인으로 덮어쓰지 않고
+                # 예측(mood_level)과 실제(actual.mood_level)를 별도 필드로 함께 내려준다.
+                "actual": {
+                    "mood_level": (
+                        presentation.checkin_mood_level_to_label(checkin.mood_level)
+                        if checkin
+                        else None
+                    ),
+                },
                 "comment": presentation.generate_comment(contributions, weather),
                 "action": presentation.generate_action(contributions, weather),
                 "reasons": {

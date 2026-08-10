@@ -1,7 +1,9 @@
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .analysis import AudioProcessingError
 from .models import VoiceEvent
 from .serializers import (
     DateRangeQuerySerializer,
@@ -29,9 +31,12 @@ class VoiceEventListCreateView(APIView):
         upload_serializer = VoiceEventUploadSerializer(data=request.data)
         upload_serializer.is_valid(raise_exception=True)
 
-        event = create_voice_event(
-            user=request.user, audio_file=upload_serializer.validated_data["audio_file"]
-        )
+        try:
+            event = create_voice_event(
+                user=request.user, audio_file=upload_serializer.validated_data["audio_file"]
+            )
+        except AudioProcessingError as exc:
+            raise ValidationError(str(exc))
 
         return Response(VoiceEventDetailSerializer(event).data, status=status.HTTP_201_CREATED)
 
