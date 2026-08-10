@@ -202,10 +202,11 @@ class GoogleOAuthConnectCallbackTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_302_FOUND)
         self.assertIn("google_connected=0", response.url)
 
+    @patch("schedules.views.services.sync_google_schedules")
     @patch("schedules.oauth.exchange_code_for_token")
     @patch("schedules.oauth.resolve_user_id_from_state")
     def test_callback_success_stores_token_and_redirects_with_success_flag(
-        self, mock_resolve, mock_exchange
+        self, mock_resolve, mock_exchange, mock_sync
     ):
         mock_resolve.return_value = self.user.id
         mock_exchange.return_value = GoogleCalendarToken(user=self.user, access_token="tok")
@@ -215,6 +216,55 @@ class GoogleOAuthConnectCallbackTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_302_FOUND)
         self.assertIn("google_connected=1", response.url)
         mock_exchange.assert_called_once_with(self.user, code="abc", state="good")
+
+    @patch("schedules.views.services.sync_google_schedules")
+    @patch("schedules.oauth.exchange_code_for_token")
+    @patch("schedules.oauth.resolve_user_id_from_state")
+    def test_callback_success_triggers_initial_90_day_sync(
+        self, mock_resolve, mock_exchange, mock_sync
+    ):
+        mock_resolve.return_value = self.user.id
+        mock_exchange.return_value = GoogleCalendarToken(user=self.user, access_token="tok")
+        today = timezone.localdate()
+
+        self.client.get(self.callback_url, {"code": "abc", "state": "good"})
+
+        mock_sync.assert_called_once_with(self.user, today, today + timedelta(days=90))
+
+    @patch("schedules.views.services.sync_google_schedules")
+    @patch("schedules.oauth.exchange_code_for_token")
+    @patch("schedules.oauth.resolve_user_id_from_state")
+    def test_callback_still_redirects_success_when_initial_sync_fails(
+        self, mock_resolve, mock_exchange, mock_sync
+    ):
+        # 토큰 저장까지는 성공했으므로, 최초 동기화 실패가 연동 자체를 실패로 만들면 안 된다.
+        mock_resolve.return_value = self.user.id
+        mock_exchange.return_value = GoogleCalendarToken(user=self.user, access_token="tok")
+        mock_sync.side_effect = GoogleOAuthError("Google Calendar 조회에 실패했습니다")
+
+        response = self.client.get(self.callback_url, {"code": "abc", "state": "good"})
+
+        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
+        self.assertIn("google_connected=1", response.url)
+
+    @patch("schedules.views.services.sync_google_schedules")
+    @patch("schedules.oauth.resolve_user_id_from_state")
+    def test_callback_failure_does_not_trigger_sync(self, mock_resolve, mock_sync):
+        mock_resolve.side_effect = GoogleOAuthError("bad state")
+
+        response = self.client.get(self.callback_url, {"code": "abc", "state": "bad"})
+
+        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
+        self.assertIn("google_connected=0", response.url)
+        mock_sync.assert_not_called()
+
+    @patch("schedules.views.services.sync_google_schedules")
+    def test_callback_missing_params_does_not_trigger_sync(self, mock_sync):
+        response = self.client.get(self.callback_url)
+
+        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
+        self.assertIn("google_connected=0", response.url)
+        mock_sync.assert_not_called()
 
 
 class ScheduleSyncTests(APITestCase):

@@ -14,6 +14,7 @@ joblib==1.5.3
 faster-whisper==1.2.1
 librosa==0.11.0
 soundfile==0.14.0
+pydub==0.25.1
 
 # External integrations (weather API, Google Calendar OAuth)
 requests==2.34.2

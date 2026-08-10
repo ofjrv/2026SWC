@@ -20,6 +20,7 @@ from . import features
 from .explanation import ExplanationContext, TemplateExplanationGenerator
 from .models import DailyPrediction
 from .presentation import (
+    checkin_mood_level_to_label,
     contribution_to_impact_label,
     day_of_week_to_label,
     generate_action,
@@ -374,6 +375,12 @@ class MoodLevelBoundaryTests(TestCase):
         self.assertEqual(score_to_mood_level(Decimal("59.99")), "보통")
         self.assertEqual(score_to_mood_level(Decimal("79.99")), "좋음")
         self.assertEqual(score_to_mood_level(Decimal("99.99")), "매우 좋음")
+
+
+class CheckinMoodLevelToLabelTests(TestCase):
+    def test_matches_score_to_mood_level_label_set_in_order(self):
+        labels = [checkin_mood_level_to_label(level) for level in range(1, 6)]
+        self.assertEqual(labels, ["매우 안좋음", "안좋음", "보통", "좋음", "매우 좋음"])
 
 
 class GenerateCommentAndActionTests(TestCase):
@@ -1317,6 +1324,65 @@ class PredictionViewTests(APITestCase):
 
         self.assertEqual(response.data, [])
 
+    def test_monthly_uses_checkin_mood_level_over_prediction_when_both_exist(self):
+        target_date = date(2026, 7, 12)
+        DailyPrediction.objects.create(
+            user=self.user,
+            date=target_date,
+            cold_score=Decimal("70"),
+            blend_weight=Decimal("0"),
+            final_score=Decimal("70"),  # 예측만 봤다면 "매우 좋음"
+        )
+        CheckIn.objects.create(
+            user=self.user,
+            date=target_date,
+            mood_level=1,  # 실제 체크인은 "매우 안좋음"
+            energy_level=3,
+            sleep_hours=Decimal("7.0"),
+            mood_score=convert_mood_level_to_score(1),
+        )
+
+        response = self.client.get(reverse("prediction-monthly"), {"year": 2026, "month": 7})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        entry = response.data[0]
+        self.assertEqual(entry["date"], "2026-07-12")
+        self.assertEqual(entry["mood_level"], "매우 안좋음")
+        self.assertEqual(entry["source"], "checkin")
+
+    def test_monthly_falls_back_to_prediction_mood_level_without_checkin(self):
+        DailyPrediction.objects.create(
+            user=self.user,
+            date=date(2026, 7, 12),
+            cold_score=Decimal("70"),
+            blend_weight=Decimal("0"),
+            final_score=Decimal("70"),
+        )
+
+        response = self.client.get(reverse("prediction-monthly"), {"year": 2026, "month": 7})
+
+        entry = response.data[0]
+        self.assertEqual(entry["mood_level"], "좋음")  # score_to_mood_level(70) == "좋음" (<80)
+        self.assertEqual(entry["source"], "prediction")
+
+    def test_monthly_includes_checkin_only_date_with_no_saved_prediction(self):
+        CheckIn.objects.create(
+            user=self.user,
+            date=date(2026, 7, 3),
+            mood_level=4,
+            energy_level=3,
+            sleep_hours=Decimal("7.0"),
+            mood_score=convert_mood_level_to_score(4),
+        )
+
+        response = self.client.get(reverse("prediction-monthly"), {"year": 2026, "month": 7})
+
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["date"], "2026-07-03")
+        self.assertEqual(response.data[0]["mood_level"], "좋음")
+        self.assertEqual(response.data[0]["source"], "checkin")
+
     def test_daily_trigger_then_monthly_shows_the_generated_date(self):
         # daily "예측하기" 흐름으로 생성한 날짜가 monthly 응답에 나타나야 한다
         with patch("weather.services.get_weather_provider") as mock_get_provider:
@@ -1410,3 +1476,36 @@ class PredictionViewTests(APITestCase):
         # 일정이 하나도 없으므로 완전히 여유로운 하루 -> "여유"
         self.assertEqual(response.data["reasons"]["schedule"]["label"], "여유")
         self.assertEqual(response.data["reasons"]["day_of_week"]["label"], "수요일 · 평일")
+
+    @patch("weather.services.get_weather_provider")
+    def test_daily_actual_reflects_checkin_mood_level_when_present(self, mock_get_provider):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+        target_date = date(2026, 7, 30)
+        CheckIn.objects.create(
+            user=self.user,
+            date=target_date,
+            mood_level=2,
+            energy_level=3,
+            sleep_hours=Decimal("6.0"),
+            mood_score=convert_mood_level_to_score(2),
+        )
+
+        response = self.client.get(reverse("prediction-daily"), {"date": "2026-07-30"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["actual"]["mood_level"], "안좋음")
+        # 예측 카드용 mood_level은 체크인과 무관하게 예측값을 그대로 유지해야 한다(예측 vs 실제 비교)
+        self.assertIn(response.data["mood_level"], {"매우 안좋음", "안좋음", "보통", "좋음", "매우 좋음"})
+
+    @patch("weather.services.get_weather_provider")
+    def test_daily_actual_mood_level_is_null_without_checkin(self, mock_get_provider):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+
+        response = self.client.get(reverse("prediction-daily"), {"date": "2026-07-31"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data["actual"]["mood_level"])

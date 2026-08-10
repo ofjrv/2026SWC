@@ -27,6 +27,21 @@ def score_to_mood_level(final_score) -> str:
     return "매우 좋음"
 
 
+_CHECKIN_MOOD_LEVEL_LABELS = {
+    1: "매우 안좋음",
+    2: "안좋음",
+    3: "보통",
+    4: "좋음",
+    5: "매우 좋음",
+}
+
+
+def checkin_mood_level_to_label(mood_level) -> str:
+    """checkins.CheckIn.mood_level(1~5 discrete)을 score_to_mood_level과 동일한 5단계
+    라벨로 변환. 체크인 값은 이미 이 5단계와 1:1로 대응돼 있어 점수 환산 없이 매핑 테이블만 쓴다."""
+    return _CHECKIN_MOOD_LEVEL_LABELS[int(mood_level)]
+
+
 def _is_rainy(weather) -> bool:
     return weather is not None and weather.precipitation_mm and weather.precipitation_mm > 0
 
