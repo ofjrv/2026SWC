@@ -10,6 +10,7 @@
 // 화면 moodIndex는 0=긍정~4=부정이므로 변환식: mood_level = 5 - moodIndex
 
 import { apiFetch } from "./client";
+import { dateKey } from "./mockData"; 
 
 function moodIndexToLevel(moodIndex) {
   return 5 - moodIndex;
@@ -20,7 +21,7 @@ function moodLevelToIndex(moodLevel) {
 }
 
 function toDateStr(date) {
-  return date instanceof Date ? date.toISOString().slice(0, 10) : date;
+  return date instanceof Date ? dateKey(date) : date;
 }
 
 export async function getCheckin(date) {
@@ -56,12 +57,20 @@ export async function saveCheckin(date, data) {
 
   try {
     const result = await apiFetch(`/api/checkins/`, { method: "POST", body });
-    return { moodIndex: moodLevelToIndex(result.mood_level) };
+    return {
+      moodIndex: moodLevelToIndex(result.mood_level),
+      energy: result.energy_level,
+      sleepHours: Number(result.sleep_hours),
+    };
   } catch (error) {
     const result = await apiFetch(`/api/checkins/${toDateStr(date)}/`, {
       method: "PATCH",
       body,
     });
-    return { moodIndex: moodLevelToIndex(result.mood_level) };
+    return {
+      moodIndex: moodLevelToIndex(result.mood_level),
+      energy: result.energy_level,
+      sleepHours: Number(result.sleep_hours),
+    };
   }
 }

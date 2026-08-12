@@ -16,6 +16,7 @@
 // 화면(MOOD_COLORS)은 0=긍정 ~ 4=부정 순서의 인덱스(moodIndex)를 쓰므로 변환이 필요합니다.
 
 import { apiFetch } from "./client";
+import { dateKey } from "./mockData";
 
 // 백엔드 mood_level(문자열) -> 화면 moodIndex(0~4, 0=긍정)
 const MOOD_LABEL_TO_INDEX = {
@@ -68,7 +69,7 @@ export async function getMonthlyPredictions(year, month) {
 
 // 특정 날짜 예측 조회 (get_or_calculate_prediction이 없으면 계산까지 해줌)
 export async function getPrediction(date) {
-  const dateStr = date instanceof Date ? date.toISOString().slice(0, 10) : date;
+  const dateStr = date instanceof Date ? dateKey(date): date;
   const data = await apiFetch(`/api/predictions/daily/?date=${dateStr}`);
   return transformDaily(data);
 }

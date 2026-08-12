@@ -130,8 +130,8 @@ const PredictionModal = ({ date, onClose, onChange, onGoRecord }) => {
               <p className="schedule-empty">등록된 일정이 없어요</p>
             ) : (
               <ul className="schedule-list">
-                {schedules.map((title, idx) => (
-                  <li key={idx}>{title}</li>
+                {schedules.map((s) => (
+                  <li key={s.id}>{s.title}</li>
                 ))}
               </ul>
             )}

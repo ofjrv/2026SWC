@@ -13,9 +13,10 @@
 // (ScheduleDetailView._ensure_manual). 그런 항목은 화면에서 수정/삭제 버튼을 숨깁니다.
 
 import { apiFetch } from "./client";
+import { dateKey } from "./mockData";
 
 function toDateStr(date) {
-  return date instanceof Date ? date.toISOString().slice(0, 10) : date;
+  return date instanceof Date ? dateKey(date) : date;
 }
 
 // 특정 날짜의 일정 목록을 { id, title, source } 배열로 반환
