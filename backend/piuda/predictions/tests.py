@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 from django.urls import reverse
@@ -1509,3 +1509,88 @@ class PredictionViewTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.data["actual"]["mood_level"])
+
+    @patch("weather.services.get_weather_provider")
+    def test_daily_sleep_label_uses_checkin_sleep_hours_over_baseline(self, mock_get_provider):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+        self.user.sleep_hours_baseline = Decimal("8.0")
+        self.user.save(update_fields=["sleep_hours_baseline"])
+        target_date = date(2026, 8, 1)
+        CheckIn.objects.create(
+            user=self.user,
+            date=target_date,
+            mood_level=3,
+            energy_level=3,
+            sleep_hours=Decimal("4.5"),  # baseline(8.0)과 다른 그날의 실측값
+            mood_score=convert_mood_level_to_score(3),
+        )
+
+        response = self.client.get(reverse("prediction-daily"), {"date": "2026-08-01"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["reasons"]["sleep"]["label"], "4.5시간")
+
+    @patch("weather.services.get_weather_provider")
+    def test_daily_sleep_label_falls_back_to_baseline_without_checkin(self, mock_get_provider):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+        self.user.sleep_hours_baseline = Decimal("7.0")
+        self.user.save(update_fields=["sleep_hours_baseline"])
+
+        response = self.client.get(reverse("prediction-daily"), {"date": "2026-08-02"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["reasons"]["sleep"]["label"], "7.0시간")
+
+    @patch("weather.services.get_weather_provider")
+    def test_daily_sleep_label_falls_back_to_baseline_when_checkin_missing_sleep_hours(
+        self, mock_get_provider
+    ):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+        self.user.sleep_hours_baseline = Decimal("6.5")
+        self.user.save(update_fields=["sleep_hours_baseline"])
+        target_date = date(2026, 8, 3)
+        # CheckIn.sleep_hours는 DB에 NOT NULL이라 실제 저장으로는 재현할 수 없으므로,
+        # 방어 코드 검증을 위해 뷰가 쓰는 filter(date=target_date) 호출만 sleep_hours=None인
+        # (미저장) 인스턴스를 반환하도록 모킹한다. 다른 CheckIn 조회(예: services.py의
+        # checkin_count 집계)는 실제 매니저로 그대로 통과시켜야 예측 계산이 깨지지 않는다.
+        unsaved_checkin = CheckIn(
+            user=self.user,
+            date=target_date,
+            mood_level=3,
+            energy_level=3,
+            sleep_hours=None,
+            mood_score=convert_mood_level_to_score(3),
+        )
+        real_filter = CheckIn.objects.filter
+
+        def filter_side_effect(*args, **kwargs):
+            if kwargs.get("date") == target_date:
+                mock_queryset = MagicMock()
+                mock_queryset.first.return_value = unsaved_checkin
+                return mock_queryset
+            return real_filter(*args, **kwargs)
+
+        with patch("predictions.views.CheckIn.objects.filter", side_effect=filter_side_effect):
+            response = self.client.get(reverse("prediction-daily"), {"date": "2026-08-03"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["reasons"]["sleep"]["label"], "6.5시간")
+
+    @patch("weather.services.get_weather_provider")
+    def test_daily_sleep_label_shows_no_info_without_checkin_or_baseline(self, mock_get_provider):
+        from weather.services import WeatherProviderError
+
+        mock_get_provider.side_effect = WeatherProviderError("테스트에서는 외부 API를 호출하지 않음")
+        self.user.sleep_hours_baseline = None
+        self.user.save(update_fields=["sleep_hours_baseline"])
+
+        response = self.client.get(reverse("prediction-daily"), {"date": "2026-08-04"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["reasons"]["sleep"]["label"], "정보 없음")

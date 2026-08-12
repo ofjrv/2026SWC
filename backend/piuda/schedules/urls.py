@@ -15,5 +15,10 @@ urlpatterns = [
         views.GoogleCallbackView.as_view(),
         name="schedule-google-callback",
     ),
+    path(
+        "oauth/google/status/",
+        views.GoogleConnectionStatusView.as_view(),
+        name="schedule-google-status",
+    ),
     path("sync/", views.ScheduleSyncView.as_view(), name="schedule-sync"),
 ]

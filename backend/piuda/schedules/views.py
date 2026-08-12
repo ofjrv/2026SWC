@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import oauth, services
-from .models import Schedule
+from .models import GoogleCalendarToken, Schedule
 from .serializers import (
     DateRangeQuerySerializer,
     OptionalDateRangeQuerySerializer,
@@ -84,6 +84,17 @@ class GoogleConnectView(APIView):
             raise ValidationError(str(exc))
 
         return Response({"url": authorization_url})
+
+
+class GoogleConnectionStatusView(APIView):
+    """캘린더 화면 등에서 Google 연동 여부만 가볍게 확인할 때 쓰는 엔드포인트.
+    GoogleCalendarToken 필드는 조회만 하며 저장/갱신은 하지 않는다."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        connected = GoogleCalendarToken.objects.filter(user=request.user).exists()
+        return Response({"connected": connected})
 
 
 class GoogleCallbackView(APIView):
