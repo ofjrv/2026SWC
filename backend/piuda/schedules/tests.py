@@ -267,6 +267,57 @@ class GoogleOAuthConnectCallbackTests(APITestCase):
         mock_sync.assert_not_called()
 
 
+class GoogleConnectionStatusTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="status@piuda.com", password="sturdy-passw0rd", nickname="상태유저"
+        )
+        self.status_url = reverse("schedule-google-status")
+
+    def test_status_requires_authentication(self):
+        response = self.client.get(self.status_url)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_status_false_when_not_connected(self):
+        self.client.credentials(**auth_headers_for(self.user))
+
+        response = self.client.get(self.status_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"connected": False})
+
+    def test_status_true_when_connected(self):
+        GoogleCalendarToken.objects.create(
+            user=self.user,
+            access_token="fake-access",
+            refresh_token="fake-refresh",
+            token_expiry=timezone.now() + timedelta(hours=1),
+        )
+        self.client.credentials(**auth_headers_for(self.user))
+
+        response = self.client.get(self.status_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"connected": True})
+
+    def test_status_only_reflects_own_connection(self):
+        other_user = User.objects.create_user(
+            email="status-other@piuda.com", password="sturdy-passw0rd", nickname="다른유저"
+        )
+        GoogleCalendarToken.objects.create(
+            user=other_user,
+            access_token="fake-access",
+            refresh_token="fake-refresh",
+            token_expiry=timezone.now() + timedelta(hours=1),
+        )
+        self.client.credentials(**auth_headers_for(self.user))
+
+        response = self.client.get(self.status_url)
+
+        self.assertEqual(response.data, {"connected": False})
+
+
 class ScheduleSyncTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(

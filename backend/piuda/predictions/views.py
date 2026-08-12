@@ -118,11 +118,16 @@ class DailyPredictionView(APIView):
                         ),
                     },
                     "sleep": {
-                        # TODO: 일별 실측 수면 기록 기능이 생기면 baseline 대신 그 값으로 교체할 것
+                        # 그날 체크인의 실측 수면시간(CheckIn.sleep_hours)을 우선 쓰고,
+                        # 체크인이 없거나 값이 비어 있으면 프로필 baseline으로 fallback한다.
                         "label": (
-                            f"{request.user.sleep_hours_baseline}시간"
-                            if request.user.sleep_hours_baseline is not None
-                            else "정보 없음"
+                            f"{checkin.sleep_hours}시간"
+                            if checkin is not None and checkin.sleep_hours is not None
+                            else (
+                                f"{request.user.sleep_hours_baseline}시간"
+                                if request.user.sleep_hours_baseline is not None
+                                else "정보 없음"
+                            )
                         ),
                         "impact": presentation.contribution_to_impact_label(
                             contributions.get("sleep", 0)
